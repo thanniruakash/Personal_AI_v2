@@ -1732,6 +1732,21 @@ async function generateReply(userText){
   const controller = new AbortController();
   state.activeAbortController = controller;
 
+  // Elapsed-time ticker for the typing indicator. Updates only the label in
+  // place (no full re-render, so the thinking animation is not restarted) and
+  // self-terminates when the typing placeholder is replaced. Stop handling is
+  // unchanged: stopGeneration() clears genTimers and bumps genToken.
+  const startedAt = Date.now();
+  const tickElapsed = () => {
+    if(token !== state.genToken) return;
+    const t = conv.messages.find(m => m.role === 'typing');
+    if(!t) return;
+    const el = document.querySelector('.typing-row .tlabel');
+    if(el) el.textContent = (t.label || 'Thinking...') + ' · ' + Math.max(0, Math.floor((Date.now() - startedAt) / 1000)) + 's';
+    state.genTimers.push(setTimeout(tickElapsed, 1000));
+  };
+  state.genTimers.push(setTimeout(tickElapsed, 1000));
+
   // Current/live questions bypass the local-first Gemini fallback path and use the
   // dedicated Live Report endpoint. This keeps ordinary study queries offline-first.
   if(state.aiMode === 'auto' && isLiveQuery(userText)){
@@ -1768,6 +1783,14 @@ async function generateReply(userText){
       answerPreview: (result.answer || '').slice(0, 200)
     });
   }
+
+  // Idle-timeout timer state lives outside the try block so the catch /
+  // AbortError exit paths can disarm it. disarmIdle is idempotent: repeated
+  // calls never double-clean and never touch the reader.
+  let idleTimer = 0;
+  const disarmIdle = () => {
+    if(idleTimer){ clearTimeout(idleTimer); idleTimer = 0; }
+  };
 
   try{
     const API_URL =
@@ -1845,6 +1868,20 @@ async function generateReply(userText){
     let meta = { source: state.aiMode === 'gemini' ? 'gemini' : 'local', fallback: false };
     let bubbleIdx = conv.messages.findIndex(m => m.role === 'typing');
 
+    // Configurable SSE idle timeout (default 120 s). If no server-sent block
+    // arrives within the window, the stream is cancelled; the salvage path
+    // below keeps any partial text or shows the connection-error message.
+    // The timer state (idleTimer/disarmIdle) is declared outside the try so
+    // every exit path — including catch and AbortError — can disarm it.
+    const IDLE_TIMEOUT_MS = Number(window.PERSONAL_AI_SSE_IDLE_TIMEOUT_MS) || 120000;
+    const armIdle = () => {
+      if(idleTimer) clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => {
+        try{ reader.cancel(); }catch(e){}
+      }, IDLE_TIMEOUT_MS);
+    };
+    armIdle();
+
     function parseSseBlock(block){
       let event = 'message';
       let dataLine = '';
@@ -1862,10 +1899,12 @@ async function generateReply(userText){
 
       if(token !== state.genToken){
         try{ await reader.cancel(); }catch(e){}
+        disarmIdle();
         return;
       }
-      if(done) break;
+      if(done){ disarmIdle(); break; }
 
+      armIdle(); // data received — reset the idle window
       buffer += decoder.decode(value, { stream:true });
       let sepIndex;
       while((sepIndex = buffer.indexOf('\n\n')) !== -1){
@@ -1879,6 +1918,20 @@ async function generateReply(userText){
           // Never render an AI bubble with an empty string.
           meta = parsed.payload || meta;
           if(bubbleIdx === -1) bubbleIdx = conv.messages.findIndex(m=>m.role==='typing');
+
+        } else if(parsed.event === 'status'){
+          // Backend activity phase (for example "Streaming answer…"). Update
+          // the typing label in place; the elapsed-time ticker keeps
+          // appending the seconds. No new bubble is ever created.
+          const s = parsed.payload || {};
+          if(s.message && bubbleIdx !== -1){
+            const t = conv.messages[bubbleIdx];
+            if(t && t.role === 'typing'){
+              t.label = s.message;
+              const el = document.querySelector('.typing-row .tlabel');
+              if(el) el.textContent = s.message;
+            }
+          }
 
         } else if(parsed.event === 'chunk'){
           const chunk = String(parsed.payload?.text || '');
@@ -1921,6 +1974,7 @@ async function generateReply(userText){
             };
           }
 
+          disarmIdle();
           setSendState(false);
           renderMessages();
           persistConversation(conv);
@@ -1941,11 +1995,14 @@ async function generateReply(userText){
           setSendState(false);
           renderMessages();
           persistConversation(conv);
+          disarmIdle();
           recordSearchHistory({ source:'error', fallback:false, topic:null, score:null, answer:'' });
           return;
         }
       }
     }
+
+    disarmIdle();
 
     // Some proxies terminate an SSE stream without a final blank line. Parse the
     // remaining buffered block once before deciding that the stream was empty.
@@ -1981,6 +2038,8 @@ async function generateReply(userText){
     }
 
   }catch(err){
+    disarmIdle(); // every error/abort exit disarms the idle timer — it can
+                  // never fire later and cancel a reader that is already gone
 
     if(token !== state.genToken) return;
     if(err && err.name === 'AbortError') return; // user-initiated Stop — stopGeneration() already handled the UI

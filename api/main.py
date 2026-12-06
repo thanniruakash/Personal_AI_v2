@@ -287,30 +287,44 @@ def gemini_text(message, history, local_context=None):
 
 
 def gemini_stream(message, history, local_context=None):
-    """Yield text chunks from Gemini using the official streaming API."""
+    """Yield text chunks from Gemini incrementally as the provider streams them.
+
+    Each provider chunk is yielded the moment it arrives — the full answer is
+    never buffered before sending. Chunks are raw: the caller normalizes the
+    joined answer for the final `done` event, because LaTeX commands can split
+    across chunk boundaries.
+
+    Key rotation is preserved: if a key's stream fails or returns nothing
+    before the first chunk, the next key is tried. Once chunks have reached
+    the caller, rotating to another key is impossible, so the stream stops.
+
+    Note: if the caller abandons this generator early (for example a client
+    disconnect), the provider-side request is not cancelled; the in-flight
+    stream simply finishes in the background.
+    """
     prompt = build_gemini_prompt(message, history, local_context)
 
     for key_name, client in gemini_clients:
+        streamed_any = False
         try:
             stream = client.models.generate_content_stream(
                 model=GEMINI_MODEL,
                 contents=prompt,
             )
 
-            chunks = []
             for chunk in stream:
                 chunk_text = getattr(chunk, "text", None)
                 if chunk_text:
-                    chunks.append(chunk_text)
-
-            # Normalize the complete answer so LaTeX commands split across API
-            # chunks (for example "\" + "cup") are handled correctly.
-            complete = normalize_special_symbols("".join(chunks).strip())
-            if complete:
-                yield complete, key_name
-                return
+                    streamed_any = True
+                    yield chunk_text, key_name
         except Exception:
-            continue
+            pass
+
+        if streamed_any:
+            # Chunks already reached the caller: either the stream completed
+            # or it failed mid-stream. Stop on this key either way.
+            return
+        # No chunks from this key (error or empty response): try next key.
 
     return
 
@@ -596,18 +610,26 @@ def chat(request: ChatRequest, uid: str = Depends(get_current_user)):
 
             answer_parts = []
             used_key = None
+            yield sse("status", {
+                "phase": "gemini-streaming",
+                "message": "Streaming answer…",
+            })
             for chunk, key_name in gemini_stream(message, history):
                 used_key = key_name
                 answer_parts.append(chunk)
                 yield sse("chunk", {"text": chunk})
 
-            answer = "".join(answer_parts).strip()
-            if not answer:
+            raw = "".join(answer_parts).strip()
+            if not raw:
                 yield sse("error", {
                     "message": "Gemini is currently unavailable.",
                     "source": "gemini",
                 })
                 return
+
+            # Normalize the complete answer so LaTeX commands split across
+            # provider chunks are rendered correctly in the final bubble.
+            answer = normalize_special_symbols(raw)
 
             yield sse("done", {
                 "answer": answer,
@@ -665,15 +687,22 @@ def chat(request: ChatRequest, uid: str = Depends(get_current_user)):
 
         answer_parts = []
         used_key = None
+        yield sse("status", {
+            "phase": "gemini-streaming",
+            "message": "Streaming answer…",
+            "fallback": bool(answer),
+        })
         for chunk, key_name in gemini_stream(message, history, answer):
             used_key = key_name
             answer_parts.append(chunk)
             yield sse("chunk", {"text": chunk})
 
-        final_answer = "".join(answer_parts).strip()
-        if final_answer:
+        raw = "".join(answer_parts).strip()
+        if raw:
+            # Normalize the complete answer so LaTeX commands split across
+            # provider chunks are rendered correctly in the final bubble.
             yield sse("done", {
-                "answer": final_answer,
+                "answer": normalize_special_symbols(raw),
                 "source": "gemini",
                 "fallback": bool(answer),
                 "local_score": score,
