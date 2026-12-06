@@ -78,7 +78,6 @@ class KnowledgeSearch:
             elif w.endswith(('ses','xes','zes','ches','shes')) and len(w)>4: s=w[:-2]
             elif w.endswith('s') and not w.endswith('ss') and len(w)>3: s=w[:-1]
             if s and s!=w and s in raw: out[w]=s
-        self._domain_soft = False
         return out
     def _norm(self,w): return self.NORMALIZATION.get(w.lower(), self._auto.get(w.lower(),w.lower()))
     def _tokens(self,text): return [self._norm(w) for w in self._words(text)]
@@ -210,7 +209,7 @@ class KnowledgeSearch:
         if domain:
             for a in self.DOMAIN_ALIASES[domain]: anchors.update(self._tokens(a))
         return [t for t in ts if t not in self.STOP_WORDS and t not in anchors and t not in self.QUERY_BOILERPLATE and t not in self.OPTIONAL_MODIFIERS]
-    def _compatible(self,r,lang,domain):
+    def _compatible(self,r,lang,domain, domain_soft=False):
         subject=' '.join(r['_subject_tokens']); section=' '.join(r['_section_tokens']); alltxt=' '.join(r['_all_tokens'])
         if lang and lang=='c':
             # Restrict C queries to C Programming corpus, never arbitrary words containing c.
@@ -218,7 +217,7 @@ class KnowledgeSearch:
         # Other languages are soft anchors when a concrete concept is present;
         # this allows queries such as 'SQL injection' to reach Cyber Security
         # knowledge rather than being trapped inside an SQL-only subject.
-        if domain and not getattr(self, '_domain_soft', False):
+        if domain and not domain_soft:
             if domain=='dbms' and 'dbms' not in subject: return False
             if domain=='operating system' and 'operating' not in subject: return False
             if domain=='dsa' and 'dsa' not in subject: return False
@@ -295,8 +294,9 @@ class KnowledgeSearch:
         for w in qset:
             if len(w)==1 and not lang and not domain: continue
             candidates |= self.word_index.get(w,set())
-        self._domain_soft = bool(domain and (cphrase or full_phrase in self.topic_phrase_index or full_phrase in self.section_phrase_index or full_phrase in self.subject_phrase_index))
-        candidates={i for i in candidates if self._compatible(self.topic_index[i],lang,domain)}
+        # Compute domain_soft locally to avoid mutating instance state.
+        domain_soft = bool(domain and (cphrase or full_phrase in self.topic_phrase_index or full_phrase in self.section_phrase_index or full_phrase in self.subject_phrase_index))
+        candidates={i for i in candidates if self._compatible(self.topic_index[i],lang,domain, domain_soft)}
         # Language names are strong context anchors. For a non-C language query,
         # prefer language-specific knowledge; allow a cross-domain result only when
         # the complete phrase itself is an exact topic/section/subject match
@@ -366,7 +366,6 @@ class KnowledgeSearch:
                 r['_section_overlap']=1.0 if rank==0 else 0.5
                 r['_fuzzy']=1.0 if rank==0 else 0.0
                 out.append(r)
-            self._domain_soft=False
             return out
         # Anchored subject/domain-only queries inspect their compatible corpus.
         if (lang or domain) and not candidates and not qset:
@@ -528,5 +527,4 @@ class KnowledgeSearch:
                 r['_answer_field']=field_request
             r['_score']=round(score,2); r['_topic_overlap']=round(ov,4); r['_section_overlap']=round(sov,4); r['_fuzzy']=round(sim,4)
             out.append(r)
-        self._domain_soft = False
         return out

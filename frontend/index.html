@@ -1682,11 +1682,24 @@ function liveReportPayload(data){
   };
 }
 
+async function authHeaders(baseHeaders){
+  const headers = Object.assign({}, baseHeaders);
+  try {
+    const bridge = window.firebaseAuthBridge;
+    if(bridge && typeof bridge.getIdToken === 'function'){
+      const idToken = await bridge.getIdToken();
+      if(idToken) headers['Authorization'] = 'Bearer ' + idToken;
+    }
+  } catch(e){ /* token fetch failed: send without auth; server will 401 */ }
+  return headers;
+}
+
 async function requestLiveReport(userText, conv, token, controller){
   const API_URL = window.PERSONAL_AI_API_URL || 'https://personal-ai-v2-lddx.onrender.com';
+  const headers = await authHeaders({'Content-Type':'application/json'});
   const response = await fetch(`${API_URL}/api/live-report`, {
     method:'POST',
-    headers:{'Content-Type':'application/json'},
+    headers,
     body:JSON.stringify({message:userText, conversation_id:conv.id}),
     signal:controller.signal
   });
@@ -1769,9 +1782,10 @@ async function generateReply(userText){
       .slice(-13, -1)
       .map(m => ({ role: m.role, text: m.text }));
 
+    const headers = await authHeaders({'Content-Type':'application/json'});
     const response = await fetch(`${API_URL}/api/chat`, {
       method:'POST',
-      headers:{ 'Content-Type':'application/json' },
+      headers,
       body: JSON.stringify({
         message: userText,
         mode: state.aiMode,
@@ -2245,6 +2259,13 @@ syncAiModeSettingsSeg();
   window.firebaseAuthBridge = {
     signIn: () => signInWithPopup(auth, provider),
     signOut: () => signOut(auth),
+    // Returns the current user's Firebase ID token, or null if not signed in.
+    // Used by the chat fetches to authenticate against the backend API.
+    getIdToken: async () => {
+      const u = auth.currentUser;
+      if(!u) return null;
+      try { return await u.getIdToken(); } catch(e){ return null; }
+    },
     friendlyAuthError,
     showLoginError,
     clearLoginError

@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse, JSONResponse
 from pydantic import BaseModel, Field
@@ -20,6 +20,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
+from api.security import get_current_user
 from core.loader import KnowledgeLoader
 from core.search import KnowledgeSearch
 from calculator import Calculator
@@ -31,9 +32,29 @@ except ImportError:
 
 app = FastAPI(title="Personal AI v2 API", version="2.0.0")
 
+# Restrict CORS to configured origins. The frontend is deployed on Render and
+# calls this API cross-origin; the exact host(s) are environment-specific, so
+# the allowlist is configurable via ALLOWED_ORIGINS (comma-separated). The
+# default covers the known Render frontend origin(s) plus common local dev.
+_DEFAULT_ALLOWED_ORIGINS = [
+    "https://personal-ai-v2-lddx.onrender.com",
+    "https://personal-ai-v2-1.onrender.com",
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "http://localhost:5500",
+    "http://127.0.0.1:5500",
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+]
+_ALLOWED_ORIGINS_ENV = os.environ.get("ALLOWED_ORIGINS", "")
+if _ALLOWED_ORIGINS_ENV.strip():
+    ALLOWED_ORIGINS = [o.strip() for o in _ALLOWED_ORIGINS_ENV.split(",") if o.strip()]
+else:
+    ALLOWED_ORIGINS = _DEFAULT_ALLOWED_ORIGINS
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=ALLOWED_ORIGINS,
     allow_credentials=False,
     allow_methods=["*"] ,
     allow_headers=["*"],
@@ -482,7 +503,7 @@ def health():
 
 
 @app.post("/api/live-report")
-def live_report_route(request: LiveReportRequest):
+def live_report_route(request: LiveReportRequest, uid: str = Depends(get_current_user)):
     message = request.message.strip()
     if not message:
         return JSONResponse(status_code=400, content={"answer":"Please type a question for the Live Report.","source":"live","sources":[],"evidence":[],"error":True})
@@ -496,7 +517,7 @@ def live_report_route(request: LiveReportRequest):
 
 
 @app.post("/api/chat")
-def chat(request: ChatRequest):
+def chat(request: ChatRequest, uid: str = Depends(get_current_user)):
     message = request.message.strip()
     mode = request.mode.lower().strip()
 
