@@ -1,0 +1,2577 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Personal AI</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* ================= TOKENS ================= */
+:root{
+  --blue:#2563EB;
+  --cyan:#06B6D4;
+  --violet:#7C3AED;
+  --white:#F8FAFC;
+  --navy-deep:#0B1220;
+  --navy-text:#0F172A;
+
+  --font-display:'Space Grotesk', 'Inter', sans-serif;
+  --font-body:'Inter', sans-serif;
+  --font-mono:'JetBrains Mono', monospace;
+
+  --radius-lg:20px;
+  --radius-md:14px;
+  --radius-sm:9px;
+
+  --ease:cubic-bezier(.22,1,.36,1);
+}
+[data-theme="light"]{
+  --bg:var(--white);
+  --bg-elev:#FFFFFF;
+  --bg-sunken:#EEF2F7;
+  --border:rgba(15,23,42,0.09);
+  --text:var(--navy-text);
+  --text-dim:#5B6B84;
+  --text-faint:#94A3B8;
+  --bubble-user:#EAF0FF;
+  --bubble-ai:#FFFFFF;
+  --shadow:0 8px 30px rgba(15,23,42,0.07);
+  --sidebar-bg:#F1F5F9;
+}
+[data-theme="dark"]{
+  --bg:var(--navy-deep);
+  --bg-elev:#111B2E;
+  --bg-sunken:#0E1626;
+  --border:rgba(255,255,255,0.08);
+  --text:#EAF1FB;
+  --text-dim:#8FA0BC;
+  --text-faint:#5B6B84;
+  --bubble-user:#16233C;
+  --bubble-ai:#111B2E;
+  --shadow:0 12px 40px rgba(0,0,0,0.35);
+  --sidebar-bg:#0E1626;
+}
+*{box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent;}
+html,body{height:100%;}
+body{
+  font-family:var(--font-body);
+  background:var(--bg);
+  color:var(--text);
+  overflow:hidden;
+  transition:background .4s var(--ease), color .4s var(--ease);
+}
+::selection{background:var(--cyan); color:#04121a;}
+button{font-family:inherit; cursor:pointer; border:none; background:none; color:inherit;}
+input,textarea{font-family:inherit; color:inherit;}
+::-webkit-scrollbar{width:8px; height:8px;}
+::-webkit-scrollbar-thumb{background:var(--border); border-radius:8px;}
+::-webkit-scrollbar-track{background:transparent;}
+@media (prefers-reduced-motion: reduce){
+  *{animation-duration:0.01ms !important; animation-iteration-count:1 !important; transition-duration:0.01ms !important;}
+}
+:focus-visible{outline:2px solid var(--cyan); outline-offset:2px; border-radius:6px;}
+
+/* ================= AI CORE (signature element) ================= */
+.core{
+  --core-a:var(--blue);
+  --core-b:var(--cyan);
+  position:relative;
+  width:var(--core-size,64px);
+  height:var(--core-size,64px);
+  flex-shrink:0;
+}
+.core .glow{
+  position:absolute; inset:-40%;
+  background:radial-gradient(circle, color-mix(in srgb, var(--core-b) 55%, transparent) 0%, transparent 70%);
+  filter:blur(6px);
+  animation:corePulse 2.6s ease-in-out infinite;
+}
+.core .ring{
+  position:absolute; inset:0;
+  border-radius:50%;
+  border:1.5px solid color-mix(in srgb, var(--core-b) 40%, transparent);
+  animation:coreSpin 8s linear infinite;
+}
+.core .ring.r2{ inset:12%; border-color:color-mix(in srgb, var(--core-a) 45%, transparent); animation-duration:6s; animation-direction:reverse;}
+.core .nucleus{
+  position:absolute; inset:32%;
+  border-radius:50%;
+  background:radial-gradient(circle at 35% 30%, var(--core-b), var(--core-a) 65%);
+  box-shadow:0 0 18px 2px color-mix(in srgb, var(--core-b) 65%, transparent);
+  animation:coreBreathe 2.6s ease-in-out infinite;
+}
+.core .particle{
+  position:absolute; width:5px; height:5px; border-radius:50%;
+  background:var(--core-b);
+  box-shadow:0 0 6px 1px var(--core-b);
+  top:50%; left:50%;
+  animation:orbit 4.5s linear infinite;
+}
+.core .particle:nth-child(4){ animation-duration:3.2s; background:var(--core-a); box-shadow:0 0 6px 1px var(--core-a);}
+.core .particle:nth-child(5){ animation-duration:5.6s; animation-direction:reverse;}
+.core.thinking .nucleus{ animation:coreBreatheFast 1s ease-in-out infinite;}
+.core.thinking .glow{ animation:corePulseFast 1s ease-in-out infinite;}
+.core.source-gemini{ --core-a:var(--violet); --core-b:var(--cyan); }
+.core.source-local{ --core-a:var(--blue); --core-b:var(--cyan); }
+
+@keyframes coreSpin{ to{ transform:rotate(360deg);} }
+@keyframes coreBreathe{ 0%,100%{ transform:scale(1);} 50%{ transform:scale(1.08);} }
+@keyframes coreBreatheFast{ 0%,100%{ transform:scale(0.94);} 50%{ transform:scale(1.12);} }
+@keyframes corePulse{ 0%,100%{ opacity:.5;} 50%{ opacity:1;} }
+@keyframes corePulseFast{ 0%,100%{ opacity:.6;} 50%{ opacity:1;} }
+@keyframes orbit{
+  from{ transform:rotate(0deg) translateX(26px) rotate(0deg); }
+  to{ transform:rotate(360deg) translateX(26px) rotate(-360deg); }
+}
+
+/* ================= SPLASH ================= */
+#splash{
+  position:fixed; inset:0; z-index:100;
+  background:radial-gradient(ellipse at 50% 40%, #0E1B33 0%, var(--navy-deep) 65%);
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:22px;
+  transition:opacity .7s var(--ease), visibility .7s;
+}
+#splash.hide{ opacity:0; visibility:hidden; pointer-events:none; }
+#splash .core{ --core-size:96px; width:96px; height:96px; }
+#splash .brand{
+  font-family:var(--font-display); font-weight:700; font-size:26px; letter-spacing:.01em;
+  color:#EAF1FB; opacity:0; animation:fadeUp .8s var(--ease) .5s forwards;
+}
+#splash .tag{
+  font-size:12.5px; color:var(--text-dim); letter-spacing:.14em; text-transform:uppercase;
+  opacity:0; animation:fadeUp .8s var(--ease) .7s forwards;
+}
+@keyframes fadeUp{ from{opacity:0; transform:translateY(8px);} to{opacity:1; transform:translateY(0);} }
+
+/* ================= LOGIN GATE ================= */
+#login{
+  position:fixed; inset:0; z-index:90; display:none;
+  align-items:center; justify-content:center;
+  background:radial-gradient(ellipse at 50% 20%, #10203c 0%, var(--navy-deep) 60%);
+  padding:24px;
+}
+#login.show{ display:flex; }
+.login-card{
+  width:100%; max-width:380px;
+  background:var(--bg-elev); border:1px solid var(--border); border-radius:var(--radius-lg);
+  padding:36px 28px; text-align:center; box-shadow:var(--shadow);
+  animation:fadeUp .5s var(--ease);
+}
+.login-card .core{ margin:0 auto 18px; --core-size:56px; width:56px; height:56px;}
+.login-card h1{ font-family:var(--font-display); font-size:21px; margin-bottom:6px;}
+.login-card p{ color:var(--text-dim); font-size:13.5px; margin-bottom:26px; line-height:1.5;}
+.google-btn{
+  width:100%; display:flex; align-items:center; justify-content:center; gap:10px;
+  padding:13px 16px; border-radius:var(--radius-sm); border:1px solid var(--border);
+  background:var(--bg-sunken); font-weight:600; font-size:14px; color:var(--text);
+  transition:all .2s var(--ease);
+}
+.google-btn:hover{ background:color-mix(in srgb, var(--blue) 10%, var(--bg-sunken)); border-color:color-mix(in srgb, var(--blue) 40%, var(--border)); transform:translateY(-1px); }
+.google-btn:disabled{ opacity:.6; cursor:not-allowed; transform:none; }
+.login-foot{ margin-top:18px; font-size:11.5px; color:var(--text-faint); }
+
+/* ================= APP SHELL ================= */
+#app{ display:none; height:100vh; height:100dvh; }
+#app.show{ display:flex; }
+
+/* ---- Sidebar ---- */
+#sidebar{
+  width:288px; flex-shrink:0; background:var(--sidebar-bg);
+  border-right:1px solid var(--border);
+  display:flex; flex-direction:column;
+  transition:transform .35s var(--ease);
+}
+.sb-top{ padding:16px 14px 10px; }
+.brand-row{ display:flex; align-items:center; gap:10px; padding:4px 6px 16px; }
+.brand-row .core{ --core-size:26px; width:26px; height:26px; }
+.brand-row span{ font-family:var(--font-display); font-weight:700; font-size:16px; }
+.new-chat-btn{
+  width:100%; display:flex; align-items:center; gap:9px; justify-content:center;
+  padding:11px; border-radius:var(--radius-sm);
+  background:linear-gradient(135deg, var(--blue), var(--cyan));
+  color:#fff; font-weight:600; font-size:13.5px;
+  box-shadow:0 4px 16px color-mix(in srgb, var(--blue) 35%, transparent);
+  transition:transform .2s var(--ease), box-shadow .2s var(--ease);
+}
+.new-chat-btn:hover{ transform:translateY(-1px); box-shadow:0 6px 20px color-mix(in srgb, var(--cyan) 45%, transparent); }
+.sb-search{
+  margin:12px 4px 4px; position:relative;
+}
+.sb-search input{
+  width:100%; padding:9px 12px 9px 34px; border-radius:var(--radius-sm);
+  background:var(--bg-sunken); border:1px solid var(--border); font-size:13px; color:var(--text);
+}
+.sb-search svg{ position:absolute; left:10px; top:50%; transform:translateY(-50%); opacity:.5; }
+.sb-tool-btn{
+  display:flex; align-items:center; gap:9px; width:100%; margin-top:6px; padding:9px 10px;
+  border-radius:var(--radius-sm); font-size:13px; color:var(--text-dim); transition:background .15s var(--ease), color .15s var(--ease);
+}
+.sb-tool-btn:hover{ background:var(--bg-elev); color:var(--text); }
+.sb-conversations{ flex:1; overflow-y:auto; padding:6px 10px 10px; }
+.sb-group-label{ font-size:11px; text-transform:uppercase; letter-spacing:.08em; color:var(--text-faint); padding:14px 8px 6px; }
+.conv-item{
+  display:flex; align-items:center; gap:9px; padding:9px 10px; border-radius:var(--radius-sm);
+  font-size:13.3px; color:var(--text-dim); cursor:pointer; position:relative;
+  transition:background .15s var(--ease), color .15s var(--ease);
+}
+.conv-item:hover{ background:var(--bg-elev); color:var(--text); }
+.conv-item.active{ background:color-mix(in srgb, var(--cyan) 12%, var(--bg-elev)); color:var(--text); }
+.conv-item .dot{ width:5px; height:5px; border-radius:50%; background:var(--text-faint); flex-shrink:0; }
+.conv-item span{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1; }
+.conv-item .conv-menu{ opacity:0; font-size:16px; padding:2px 4px; border-radius:4px; }
+.conv-item:hover .conv-menu{ opacity:.6; }
+.conv-item .conv-menu:hover{ opacity:1; background:var(--border); }
+
+.sb-bottom{ padding:12px; border-top:1px solid var(--border); }
+.profile-row{
+  display:flex; align-items:center; gap:10px; padding:8px; border-radius:var(--radius-sm);
+  transition:background .15s var(--ease);
+}
+.profile-row:hover{ background:var(--bg-elev); }
+.avatar{
+  width:32px; height:32px; border-radius:50%; flex-shrink:0;
+  background:linear-gradient(135deg, var(--violet), var(--blue));
+  display:flex; align-items:center; justify-content:center; font-size:13px; font-weight:700; color:#fff;
+}
+.profile-meta{ flex:1; min-width:0; }
+.profile-meta .pname{ font-size:13px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.profile-meta .pmail{ font-size:11px; color:var(--text-faint); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.icon-btn{ padding:7px; border-radius:8px; color:var(--text-dim); display:flex; transition:all .15s var(--ease); }
+.icon-btn:hover{ background:var(--border); color:var(--text); }
+
+/* ---- Overlay for mobile sidebar ---- */
+#overlay{ position:fixed; inset:0; background:rgba(0,0,0,.5); z-index:40; opacity:0; visibility:hidden; transition:opacity .3s var(--ease), visibility .3s; }
+#overlay.show{ opacity:1; visibility:visible; }
+
+/* ---- Main column ---- */
+#main{ flex:1; display:flex; flex-direction:column; min-width:0; position:relative; }
+#topbar{
+  display:flex; align-items:center; gap:12px; padding:12px 18px;
+  border-bottom:1px solid var(--border); flex-shrink:0; background:var(--bg);
+}
+#menuBtn{ display:none; }
+.topbar-title{ font-weight:600; font-size:14.5px; flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.source-pill{
+  display:flex; align-items:center; gap:6px; padding:6px 12px; border-radius:999px;
+  font-size:11.5px; font-weight:600; border:1px solid var(--border); background:var(--bg-sunken); color:var(--text-dim);
+  white-space:nowrap; transition:all .3s var(--ease);
+}
+.source-pill .dotpulse{ width:6px; height:6px; border-radius:50%; background:var(--text-faint); }
+.source-pill.local{ color:color-mix(in srgb, var(--blue) 75%, var(--text)); border-color:color-mix(in srgb, var(--blue) 35%, var(--border)); }
+.source-pill.local .dotpulse{ background:var(--cyan); box-shadow:0 0 6px var(--cyan); animation:blink 1.6s ease-in-out infinite; }
+.source-pill.gemini{ color:color-mix(in srgb, var(--violet) 78%, var(--text)); border-color:color-mix(in srgb, var(--violet) 35%, var(--border)); }
+.source-pill.gemini .dotpulse{ background:var(--violet); box-shadow:0 0 6px var(--violet); animation:blink 1.6s ease-in-out infinite; }
+.source-pill.doc{ color:color-mix(in srgb, var(--cyan) 78%, var(--text)); border-color:color-mix(in srgb, var(--cyan) 35%, var(--border)); }
+.source-pill.auto{ color:color-mix(in srgb, var(--cyan) 72%, var(--text)); border-color:color-mix(in srgb, var(--cyan) 35%, var(--border)); }
+.source-pill.auto .dotpulse{ background:linear-gradient(135deg, var(--blue), var(--cyan), var(--violet)); box-shadow:0 0 6px var(--cyan); animation:blink 1.6s ease-in-out infinite; }
+.source-pill{ transition:color .3s var(--ease), border-color .3s var(--ease); }
+.source-pill .pill-chevron{ transition:transform .25s var(--ease); opacity:.65; margin-left:1px; }
+.source-pill[aria-expanded="true"] .pill-chevron{ transform:rotate(180deg); }
+@keyframes blink{ 0%,100%{opacity:1;} 50%{opacity:.35;} }
+
+/* ================= AI SOURCE MODE SHEET ================= */
+#modeSheetOverlay{ position:fixed; inset:0; z-index:69; background:rgba(0,0,0,.5); opacity:0; visibility:hidden; transition:opacity .3s var(--ease), visibility .3s; }
+#modeSheetOverlay.show{ opacity:1; visibility:visible; }
+#modeSheet{
+  position:fixed; z-index:70; background:var(--bg-elev); border:1px solid var(--border); box-shadow:var(--shadow);
+  opacity:0; visibility:hidden;
+  left:0; right:0; bottom:0; border-radius:20px 20px 0 0; transform:translateY(100%);
+  padding-bottom:env(safe-area-inset-bottom);
+  max-width:480px; margin:0 auto;
+  transition:opacity .28s var(--ease), transform .28s var(--ease), visibility .28s;
+}
+#modeSheet.show{ opacity:1; visibility:visible; transform:translateY(0); }
+.mode-sheet-head{ display:flex; align-items:center; justify-content:space-between; padding:16px 18px 6px; }
+.mode-sheet-head h3{ font-family:var(--font-display); font-size:14.5px; }
+.mode-sheet-body{ padding:8px 10px 14px; display:flex; flex-direction:column; gap:3px; }
+.mode-option{ display:flex; align-items:center; gap:12px; width:100%; text-align:left; padding:11px 12px; border-radius:12px; transition:background .15s var(--ease); }
+.mode-option:hover{ background:var(--bg-sunken); }
+.mode-option.selected{ background:color-mix(in srgb, var(--cyan) 10%, var(--bg-sunken)); }
+.mo-icon{ width:34px; height:34px; border-radius:10px; display:flex; align-items:center; justify-content:center; font-size:15px; flex-shrink:0; }
+.mo-icon.mo-auto{ background:linear-gradient(135deg, var(--blue), var(--cyan), var(--violet)); }
+.mo-icon.mo-local{ background:linear-gradient(135deg, var(--blue), var(--cyan)); }
+.mo-icon.mo-gemini{ background:linear-gradient(135deg, var(--violet), var(--cyan)); }
+.mo-text{ flex:1; min-width:0; display:flex; flex-direction:column; }
+.mo-title{ font-size:13.3px; font-weight:600; }
+.mo-sub{ font-size:11.3px; color:var(--text-faint); }
+.mo-check{ color:var(--cyan); flex-shrink:0; }
+
+@media (min-width: 861px){
+  #modeSheet{
+    left:auto; right:24px; bottom:auto; max-width:none; width:300px;
+    border-radius:16px; transform:translateY(-6px) scale(.97); transform-origin:top right;
+  }
+  #modeSheet.show{ transform:translateY(0) scale(1); }
+}
+
+/* ---- Chat area ---- */
+#chatScroll{ flex:1; overflow-y:auto; padding:18px 0 8px; }
+#chatInner{ max-width:760px; margin:0 auto; padding:0 20px; display:flex; flex-direction:column; gap:20px; }
+
+.empty-state{ text-align:center; padding:40px 20px; margin:auto; width:100%; max-width:640px; }
+.empty-state .core{ margin:0 auto 16px; --core-size:52px; width:52px; height:52px; }
+.empty-state .brand-wordmark{ font-family:var(--font-display); font-weight:700; font-size:26px; margin-bottom:6px; }
+.empty-state p{ color:var(--text-dim); font-size:13.5px; max-width:380px; margin:0 auto 26px; line-height:1.5;}
+.empty-state .centered-composer-slot{ width:100%; margin:0 auto; }
+.suggest-row{ display:flex; flex-wrap:wrap; gap:8px; justify-content:center; margin-top:22px; }
+.suggest-chip{
+  padding:9px 14px; border-radius:999px; border:1px solid var(--border); background:var(--bg-elev);
+  font-size:12.5px; color:var(--text-dim); transition:all .2s var(--ease);
+}
+.suggest-chip:hover{ border-color:var(--cyan); color:var(--text); transform:translateY(-1px); }
+#composerWrap.hidden{ display:none; }
+
+.msg{ display:flex; gap:12px; animation:msgIn .4s var(--ease); max-width:100%; }
+@keyframes msgIn{ from{opacity:0; transform:translateY(10px);} to{opacity:1; transform:translateY(0);} }
+.msg.user{ flex-direction:row-reverse; }
+.msg .avatar-sm{ width:28px; height:28px; border-radius:50%; flex-shrink:0; display:flex; align-items:center; justify-content:center; font-size:11px; font-weight:700; color:#fff; margin-top:2px; }
+.msg.user .avatar-sm{ background:linear-gradient(135deg, var(--violet), var(--blue)); }
+.msg.ai .avatar-sm{ background:radial-gradient(circle at 35% 30%, var(--cyan), var(--blue) 70%); position:relative; }
+.msg-body{ max-width:78%; display:flex; flex-direction:column; gap:6px; }
+.msg.user .msg-body{ align-items:flex-end; }
+.bubble{
+  padding:11px 15px; border-radius:var(--radius-md); font-size:14.5px; line-height:1.55;
+  box-shadow:var(--shadow);
+}
+.msg.user .bubble{ background:var(--bubble-user); border:1px solid var(--border); border-top-right-radius:5px; }
+.msg.ai .bubble{ background:var(--bubble-ai); border:1px solid var(--border); border-top-left-radius:5px; }
+.bubble p + p{ margin-top:8px; }
+.bubble ul,.bubble ol{ margin:6px 0 6px 18px; }
+.bubble code:not(.block code){ font-family:var(--font-mono); background:var(--bg-sunken); padding:1px 5px; border-radius:4px; font-size:.9em; }
+.codeblock{ margin-top:8px; border-radius:10px; overflow:hidden; border:1px solid var(--border); }
+.codeblock .cb-head{ display:flex; justify-content:space-between; align-items:center; padding:7px 12px; background:var(--bg-sunken); font-size:11px; color:var(--text-dim); font-family:var(--font-mono); }
+.codeblock .cb-head button{ font-size:11px; color:var(--text-dim); display:flex; align-items:center; gap:4px; }
+.codeblock .cb-head button:hover{ color:var(--cyan); }
+.codeblock pre{ padding:12px; overflow-x:auto; font-family:var(--font-mono); font-size:12.5px; background:var(--bg-elev); }
+.msg-meta{ display:flex; align-items:center; gap:8px; font-size:11px; color:var(--text-faint); padding:0 3px; }
+.msg-actions{ display:flex; gap:2px; opacity:0; transition:opacity .15s var(--ease); }
+.msg:hover .msg-actions{ opacity:1; }
+.msg-actions button{ padding:4px; border-radius:6px; color:var(--text-faint); }
+.msg-actions button:hover{ color:var(--text); background:var(--border); }
+.msg-actions button.reading{ color:var(--cyan); }
+.msg-actions button.copied{ color:var(--cyan); }
+
+.typing-row{ display:flex; align-items:center; gap:10px; }
+.typing-row .core{ --core-size:26px; width:26px; height:26px; }
+.typing-row .tlabel{ font-size:12.5px; color:var(--text-dim); }
+
+.file-card{
+  display:flex; align-items:center; gap:10px; padding:10px 12px; border-radius:var(--radius-sm);
+  background:var(--bg-sunken); border:1px solid var(--border); max-width:280px; position:relative; overflow:hidden;
+}
+.file-card .fico{ width:34px; height:34px; border-radius:8px; background:linear-gradient(135deg, var(--blue), var(--cyan)); display:flex; align-items:center; justify-content:center; color:#fff; font-size:12px; font-weight:700; flex-shrink:0; }
+.file-card .fmeta{ min-width:0; flex:1; }
+.file-card .fname{ font-size:12.5px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.file-card .fsize{ font-size:11px; color:var(--text-faint); }
+.file-card .scan-line{
+  position:absolute; left:0; top:0; width:100%; height:2px;
+  background:linear-gradient(90deg, transparent, var(--cyan), transparent);
+  box-shadow:0 0 8px var(--cyan);
+  animation:scan 1.4s linear infinite;
+}
+@keyframes scan{ 0%{ top:0; } 100%{ top:100%; } }
+.file-card .fstatus{ font-size:10.5px; color:var(--cyan); }
+.file-card.done .scan-line{ display:none; }
+.file-card .fremove{ color:var(--text-faint); padding:3px; }
+.file-card .fremove:hover{ color:#EF4444; }
+
+/* ---- Composer ---- */
+#composerWrap{ padding:12px 20px calc(14px + env(safe-area-inset-bottom)); border-top:1px solid var(--border); background:var(--bg); }
+#composer{
+  max-width:760px; margin:0 auto; display:flex; flex-direction:column; gap:8px;
+  background:var(--bg-elev); border:1px solid var(--border); border-radius:var(--radius-lg);
+  padding:9px 9px 9px 14px; box-shadow:var(--shadow);
+  transition:border-color .2s var(--ease);
+}
+#composer:focus-within{ border-color:color-mix(in srgb, var(--cyan) 55%, var(--border)); }
+#attachedFiles{ display:flex; flex-wrap:wrap; gap:8px; padding:2px 2px 0; }
+.mini-file-chip{ display:flex; align-items:center; gap:6px; background:var(--bg-sunken); border:1px solid var(--border); padding:5px 9px; border-radius:8px; font-size:11.5px; }
+.mini-file-chip button{ color:var(--text-faint); font-size:13px; }
+.composer-row{ display:flex; align-items:flex-end; gap:8px; }
+#msgInput{
+  flex:1; resize:none; border:none; outline:none; background:transparent;
+  font-size:14.5px; line-height:1.5; max-height:160px; padding:8px 4px; color:var(--text);
+}
+#msgInput::placeholder{ color:var(--text-faint); }
+.composer-btn{ width:36px; height:36px; border-radius:11px; display:flex; align-items:center; justify-content:center; flex-shrink:0; color:var(--text-dim); transition:all .15s var(--ease); }
+.composer-btn:hover{ background:var(--bg-sunken); color:var(--text); }
+#sendBtn{ background:linear-gradient(135deg, var(--blue), var(--cyan)); color:#fff; }
+#sendBtn:hover{ filter:brightness(1.08); }
+#sendBtn:disabled{ opacity:.4; }
+#sendBtn.stop{ background:#EF4444; }
+.composer-hint{ text-align:center; font-size:10.5px; color:var(--text-faint); margin-top:2px; }
+
+/* ================= SETTINGS PANEL ================= */
+#settingsOverlay{ position:fixed; inset:0; background:rgba(0,0,0,.5); z-index:60; opacity:0; visibility:hidden; transition:opacity .3s var(--ease), visibility .3s; }
+#settingsOverlay.show{ opacity:1; visibility:visible; }
+#settingsPanel{
+  position:fixed; top:0; right:0; bottom:0; width:420px; max-width:92vw;
+  background:var(--bg-elev); border-left:1px solid var(--border); z-index:61;
+  display:flex; flex-direction:column; transform:translateX(100%); transition:transform .35s var(--ease);
+}
+#settingsPanel.show{ transform:translateX(0); }
+.set-head{ display:flex; align-items:center; justify-content:space-between; padding:18px 20px; border-bottom:1px solid var(--border); }
+.set-head h2{ font-family:var(--font-display); font-size:17px; }
+.set-tabs{ display:flex; gap:4px; padding:10px 16px; border-bottom:1px solid var(--border); overflow-x:auto; }
+.set-tab{ padding:7px 12px; border-radius:8px; font-size:12.5px; font-weight:600; color:var(--text-dim); white-space:nowrap; }
+.set-tab.active{ background:color-mix(in srgb, var(--cyan) 15%, var(--bg-sunken)); color:var(--text); }
+.set-body{ flex:1; overflow-y:auto; padding:18px 20px; }
+.set-section{ display:none; }
+.set-section.active{ display:block; }
+.set-group{ margin-bottom:22px; }
+.set-group-title{ font-size:11px; text-transform:uppercase; letter-spacing:.08em; color:var(--text-faint); margin-bottom:10px; }
+.set-row{ display:flex; align-items:center; justify-content:space-between; padding:11px 0; border-bottom:1px solid var(--border); gap:12px; }
+.set-row:last-child{ border-bottom:none; }
+.set-row-label{ font-size:13.5px; font-weight:500; }
+.set-row-sub{ font-size:11.5px; color:var(--text-faint); margin-top:2px; }
+.toggle{ width:40px; height:23px; border-radius:20px; background:var(--bg-sunken); border:1px solid var(--border); position:relative; flex-shrink:0; transition:background .2s var(--ease); }
+.toggle::after{ content:''; position:absolute; width:17px; height:17px; border-radius:50%; background:var(--text-faint); top:2px; left:2px; transition:all .2s var(--ease); }
+.toggle.on{ background:linear-gradient(135deg, var(--blue), var(--cyan)); border-color:transparent; }
+.toggle.on::after{ left:19px; background:#fff; }
+.seg{ display:flex; background:var(--bg-sunken); border-radius:10px; padding:3px; gap:2px; }
+.seg button{ flex:1; padding:8px; border-radius:8px; font-size:12.5px; font-weight:600; color:var(--text-dim); }
+.seg button.active{ background:var(--bg-elev); color:var(--text); box-shadow:0 1px 4px rgba(0,0,0,.15); }
+.mem-item{ display:flex; justify-content:space-between; align-items:flex-start; gap:10px; padding:10px 12px; background:var(--bg-sunken); border-radius:10px; margin-bottom:8px; font-size:12.5px; }
+.mem-item span{ color:var(--text-dim); line-height:1.4; }
+.mem-item .mem-time{ display:block; font-size:10.5px; color:var(--text-faint); margin-top:3px; }
+.mem-item button{ color:var(--text-faint); flex-shrink:0; }
+.mem-item button:hover{ color:#EF4444; }
+.danger-btn{ font-size:12.5px; font-weight:600; color:#EF4444; padding:8px 0; }
+.stat-grid{ display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:18px;}
+.stat-box{ background:var(--bg-sunken); border-radius:12px; padding:13px; }
+.stat-box b{ display:block; font-family:var(--font-display); font-size:19px; }
+.stat-box span{ font-size:11px; color:var(--text-faint); }
+
+/* ================= CONTEXT PANEL (desktop) ================= */
+#contextPanel{
+  width:0; flex-shrink:0; border-left:1px solid var(--border); background:var(--bg-elev);
+  overflow:hidden; transition:width .32s var(--ease);
+}
+#contextPanel.open{ width:280px; }
+.ctx-inner{ width:280px; height:100%; display:flex; flex-direction:column; }
+.ctx-head{ padding:16px 18px; border-bottom:1px solid var(--border); display:flex; align-items:center; justify-content:space-between; }
+.ctx-head h3{ font-family:var(--font-display); font-size:14px; }
+.ctx-body{ flex:1; overflow-y:auto; padding:14px 16px; }
+.ctx-empty{ text-align:center; padding:40px 10px; color:var(--text-faint); font-size:12px; }
+.ctx-empty svg{ opacity:.4; margin-bottom:10px; }
+.ctx-file{ display:flex; align-items:center; gap:10px; padding:10px; border-radius:10px; background:var(--bg-sunken); margin-bottom:8px; }
+.ctx-file .fico{ width:30px; height:30px; border-radius:8px; background:linear-gradient(135deg, var(--blue), var(--cyan)); display:flex; align-items:center; justify-content:center; color:#fff; font-size:10.5px; font-weight:700; flex-shrink:0; }
+.ctx-file .fname{ font-size:12px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.ctx-file .fsub{ font-size:10.5px; color:var(--text-faint); }
+.panel-toggle-btn.active{ background:color-mix(in srgb, var(--cyan) 16%, var(--bg-sunken)); color:var(--cyan); }
+.shortcut-hint{ font-size:10px; color:var(--text-faint); border:1px solid var(--border); border-radius:5px; padding:1px 5px; font-family:var(--font-mono); margin-left:6px; }
+
+/* ================= DRAG & DROP (desktop) ================= */
+#dropOverlay{
+  position:fixed; inset:0; z-index:80; display:none; align-items:center; justify-content:center;
+  background:color-mix(in srgb, var(--navy-deep) 78%, transparent);
+  backdrop-filter:blur(3px);
+}
+#dropOverlay.show{ display:flex; }
+.drop-card{
+  border:2px dashed var(--cyan); border-radius:var(--radius-lg); padding:50px 70px;
+  text-align:center; background:var(--bg-elev); box-shadow:var(--shadow);
+  animation:fadeUp .3s var(--ease);
+}
+.drop-card .core{ margin:0 auto 14px; --core-size:44px; width:44px; height:44px; }
+.drop-card h3{ font-family:var(--font-display); font-size:16px; margin-bottom:4px; }
+.drop-card p{ font-size:12.5px; color:var(--text-dim); }
+
+/* ================= MIC BUTTON ================= */
+#micBtn{ display:flex; }
+#micBtn.recording{ color:#EF4444; }
+#micBtn.recording svg{ animation:corePulseFast 1s ease-in-out infinite; }
+
+/* ================= RESPONSIVE ================= */
+/* Mobile (<=860px) */
+@media (max-width: 860px){
+  #sidebar{ position:fixed; top:0; left:0; bottom:0; z-index:50; transform:translateX(-100%); }
+  #sidebar.show{ transform:translateX(0); box-shadow:0 0 40px rgba(0,0,0,.4); }
+  #menuBtn{ display:flex; }
+  .msg-body{ max-width:88%; }
+  #chatInner{ padding:0 12px; gap:16px; }
+  #composerWrap{ padding:10px 10px calc(10px + env(safe-area-inset-bottom)); }
+  .topbar-title{ display:none; }
+  #contextPanel{ display:none; }
+  .desktop-only{ display:none !important; }
+  #composer{ border-radius:22px; }
+  .msg-actions{ opacity:1; }
+  .empty-state{ padding:16px 8px; max-width:100%; }
+  .empty-state .brand-wordmark{ font-size:21px; }
+  .empty-state p{ font-size:12.5px; margin-bottom:18px; }
+  .suggest-row{ gap:6px; margin-top:16px; }
+  .suggest-chip{ padding:8px 12px; font-size:11.5px; }
+  .bubble{ font-size:13.8px; padding:10px 13px; }
+  #settingsPanel{ width:100vw; max-width:100vw; }
+  .mem-item{ padding:9px 10px; }
+  .stat-grid{ gap:8px; }
+}
+/* Desktop (>860px) */
+@media (min-width: 861px){
+  .mobile-only{ display:none !important; }
+  #chatInner{ max-width:820px; padding:0 32px; }
+  #composer{ max-width:820px; }
+  #composerWrap{ padding:16px 32px calc(18px + env(safe-area-inset-bottom)); }
+  .bubble{ font-size:15px; }
+  #topbar{ padding:14px 24px; }
+  .sb-top{ padding:18px 16px 12px; }
+  .msg-body{ max-width:72%; }
+  .empty-state .centered-composer-slot #composer{ max-width:640px; }
+}
+@media (min-width: 1400px){
+  #chatInner, #composer{ max-width:900px; }
+}
+/* Live Report sources */
+.live-sources{margin-top:7px;padding:9px 11px;border:1px solid var(--border);border-radius:10px;background:var(--surface-2);font-size:11.5px;display:flex;flex-direction:column;gap:5px}
+.live-sources-title{font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.05em;font-size:10px}
+.live-sources a{color:var(--cyan);text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.live-sources a:hover{text-decoration:underline}
+
+
+.live-source-item{padding:5px 0;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:4px}
+.live-source-evidence{color:var(--text-muted);font-size:12px;line-height:1.5;white-space:normal}
+.bubble table{border-collapse:collapse;display:block;max-width:100%;overflow-x:auto;margin:10px 0;font-size:.94em}
+.bubble th,.bubble td{border:1px solid var(--border);padding:7px 10px;text-align:left;vertical-align:top}
+.bubble th{background:var(--surface-2);font-weight:700}
+.bubble h1,.bubble h2,.bubble h3,.bubble h4{line-height:1.35;margin:14px 0 7px}
+.bubble h1{font-size:1.35em}.bubble h2{font-size:1.2em}.bubble h3{font-size:1.08em}
+.bubble blockquote{border-left:3px solid var(--border);margin:8px 0;padding:4px 12px;color:var(--text-muted)}
+.bubble .katex-display{overflow-x:auto;overflow-y:hidden;padding:4px 0}
+.markdown-table-wrap{max-width:100%;overflow-x:auto;margin:10px 0}.markdown-table{border-collapse:collapse;width:100%;font-size:13px}.markdown-table th,.markdown-table td{border:1px solid var(--border-color,rgba(255,255,255,.16));padding:7px 9px;text-align:left;vertical-align:top}.markdown-table th{font-weight:700}.bubble h1,.bubble h2,.bubble h3,.bubble h4{margin:12px 0 7px;line-height:1.35}.bubble p{margin:6px 0}.bubble ul,.bubble ol{padding-left:22px;margin:6px 0}.bubble blockquote{border-left:3px solid var(--accent,#6b8cff);margin:8px 0;padding-left:12px;opacity:.92}
+</style>
+</head>
+<body>
+
+<!-- ============ SPLASH ============ -->
+<div id="splash">
+  <div class="core" id="splashCore">
+    <div class="glow"></div>
+    <div class="ring"></div>
+    <div class="ring r2"></div>
+    <div class="particle"></div>
+    <div class="particle" style="animation-delay:-1.5s"></div>
+    <div class="particle" style="animation-delay:-3s"></div>
+    <div class="nucleus"></div>
+  </div>
+  <div class="brand">Personal AI</div>
+  <div class="tag">Local Knowledge · Gemini Fallback</div>
+</div>
+
+<!-- ============ LOGIN ============ -->
+<div id="login">
+  <div class="login-card">
+    <div class="core"><div class="glow"></div><div class="ring"></div><div class="nucleus"></div></div>
+    <h1>Welcome to Personal AI</h1>
+    <p>Sign in to access your knowledge base, documents, and conversation history — synced securely to your account.</p>
+    <button class="google-btn" onclick="signIn()">
+      <svg width="18" height="18" viewBox="0 0 18 18"><path fill="#4285F4" d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84c-.21 1.13-.84 2.09-1.8 2.73v2.27h2.92c1.7-1.57 2.68-3.88 2.68-6.64z"/><path fill="#34A853" d="M9 18c2.43 0 4.47-.8 5.96-2.18l-2.92-2.27c-.81.54-1.84.86-3.04.86-2.34 0-4.32-1.58-5.03-3.71H.96v2.33C2.44 15.98 5.48 18 9 18z"/><path fill="#FBBC05" d="M3.97 10.7c-.18-.54-.28-1.11-.28-1.7s.1-1.16.28-1.7V4.97H.96A8.997 8.997 0 000 9c0 1.45.35 2.83.96 4.03l3.01-2.33z"/><path fill="#EA4335" d="M9 3.58c1.32 0 2.51.45 3.44 1.35l2.58-2.58C13.46.89 11.43 0 9 0 5.48 0 2.44 2.02.96 4.97l3.01 2.33C4.68 5.16 6.66 3.58 9 3.58z"/></svg>
+      Continue with Google
+    </button>
+    <div class="login-foot">Your data stays private to your account. Powered by local + cloud AI.</div>
+  </div>
+</div>
+
+<!-- ============ OVERLAYS ============ -->
+<div id="overlay" onclick="toggleSidebar(false)"></div>
+<div id="settingsOverlay" onclick="toggleSettings(false)"></div>
+
+<!-- ============ APP ============ -->
+<div id="app">
+  <aside id="sidebar">
+    <div class="sb-top">
+      <div class="brand-row">
+        <div class="core"><div class="glow"></div><div class="ring"></div><div class="nucleus"></div></div>
+        <span>Personal AI</span>
+      </div>
+      <button class="new-chat-btn" onclick="newChat()">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg>
+        New Chat
+      </button>
+      <div class="sb-search">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+        <input id="convSearch" placeholder="Search conversations" oninput="renderConvList()">
+      </div>
+      <button class="sb-tool-btn" onclick="openFilesShortcut()">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M13 2v7h7"/></svg>
+        Files
+      </button>
+    </div>
+    <div class="sb-conversations" id="convList"></div>
+    <div class="sb-bottom">
+      <div class="profile-row">
+        <div class="avatar" id="userAvatar"></div>
+        <div class="profile-meta">
+          <div class="pname" id="userName"></div>
+          <div class="pmail" id="userEmail"></div>
+        </div>
+        <button class="icon-btn" title="Settings" onclick="toggleSettings(true)">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <main id="main">
+    <div id="topbar">
+      <button id="menuBtn" class="icon-btn" onclick="toggleSidebar(true)">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+      </button>
+      <div class="topbar-title" id="topbarTitle">New Chat</div>
+      <button class="source-pill auto" id="modePill" type="button" aria-haspopup="listbox" aria-expanded="false" onclick="toggleModeSheet()">
+        <span class="dotpulse"></span><span id="modePillIcon">⚡</span><span id="modePillText">Auto</span>
+        <svg class="pill-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
+      <button class="icon-btn desktop-only panel-toggle-btn" id="panelToggleBtn" title="Toggle document panel" onclick="toggleContextPanel()">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg>
+      </button>
+      <button class="icon-btn" title="Toggle theme" onclick="cycleTheme()">
+        <svg id="themeIcon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v1M12 20v1M4.2 4.2l.7.7M19.1 19.1l.7.7M3 12h1M20 12h1M4.2 19.8l.7-.7M19.1 4.9l.7-.7"/><circle cx="12" cy="12" r="4.6"/></svg>
+      </button>
+    </div>
+
+    <div id="chatScroll"><div id="chatInner"></div></div>
+
+    <div id="composerWrap">
+      <div id="composerCore">
+        <div id="composer">
+          <div id="attachedFiles"></div>
+          <div class="composer-row">
+            <button class="composer-btn" title="Attach file" onclick="document.getElementById('fileInput').click()">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M21.44 11.05 12.25 20.24a5 5 0 0 1-7.07-7.07l9.19-9.19a3.33 3.33 0 0 1 4.71 4.71L9.88 17.9a1.67 1.67 0 0 1-2.36-2.36l8.49-8.49"/></svg>
+            </button>
+            <input type="file" id="fileInput" style="display:none" onchange="handleFileUpload(event)" accept=".pdf,.docx,.txt,.csv,.xlsx,.pptx,.json,.png,.jpg,.jpeg">
+            <textarea id="msgInput" rows="1" placeholder="Ask Personal AI anything..."></textarea>
+            <button class="composer-btn mobile-only" id="micBtn" title="Voice input" onclick="toggleMic()">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v4"/></svg>
+            </button>
+            <button class="composer-btn" id="sendBtn" title="Send" disabled>
+              <svg id="sendIcon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="m5 12 14-8-5 8 5 8Z"/></svg>
+            </button>
+          </div>
+        </div>
+        <div class="composer-hint">Personal AI checks local knowledge first, then falls back to Gemini · Verify important answers <span class="shortcut-hint desktop-only">Enter to send</span><span class="shortcut-hint desktop-only">⌘K new chat</span></div>
+      </div>
+    </div>
+  </main>
+
+  <aside id="contextPanel" class="desktop-only">
+    <div class="ctx-inner">
+      <div class="ctx-head">
+        <h3>Documents & Context</h3>
+        <button class="icon-btn" onclick="toggleContextPanel()">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="ctx-body" id="ctxBody"></div>
+    </div>
+  </aside>
+</div>
+
+<div id="dropOverlay">
+  <div class="drop-card">
+    <div class="core"><div class="glow"></div><div class="ring"></div><div class="nucleus"></div></div>
+    <h3>Drop to upload</h3>
+    <p>PDF, DOCX, TXT, CSV, XLSX, PPTX, JSON, or images</p>
+  </div>
+</div>
+
+<!-- ============ AI SOURCE MODE SWITCH ============ -->
+<div id="modeSheetOverlay" onclick="closeModeSheet()"></div>
+<div id="modeSheet" role="dialog" aria-modal="true" aria-label="Select AI Source">
+  <div class="mode-sheet-head">
+    <h3>Select AI Source</h3>
+    <button class="icon-btn" onclick="closeModeSheet()" aria-label="Close">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M18 6 6 18M6 6l12 12"/></svg>
+    </button>
+  </div>
+  <div class="mode-sheet-body" id="modeSheetBody" role="listbox" aria-label="AI Source options"></div>
+</div>
+
+<!-- ============ SETTINGS ============ -->
+<div id="settingsPanel">
+  <div class="set-head">
+    <h2>Settings</h2>
+    <button class="icon-btn" onclick="toggleSettings(false)">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M18 6 6 18M6 6l12 12"/></svg>
+    </button>
+  </div>
+  <div class="set-tabs" id="setTabs"></div>
+  <div class="set-body">
+
+    <div class="set-section active" data-sec="account">
+      <div class="set-group">
+        <div class="set-group-title">Google Account</div>
+        <div class="set-row">
+          <div style="display:flex;align-items:center;gap:10px;">
+            <div class="avatar" id="settingsAvatar"></div>
+            <div><div class="set-row-label" id="settingsUserName"></div><div class="set-row-sub" id="settingsUserEmail"></div></div>
+          </div>
+        </div>
+      </div>
+      <div class="set-group">
+        <div class="set-group-title">Session</div>
+        <div class="set-row"><div class="set-row-label">Sign out</div><button class="danger-btn" onclick="signOut()">Sign out</button></div>
+      </div>
+    </div>
+
+    <div class="set-section" data-sec="appearance">
+      <div class="set-group">
+        <div class="set-group-title">Theme</div>
+        <div class="seg" id="themeSeg">
+          <button data-v="light" onclick="setTheme('light')">Light</button>
+          <button data-v="dark" onclick="setTheme('dark')">Dark</button>
+          <button data-v="system" onclick="setTheme('system')">System</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="set-section" data-sec="ai">
+      <div class="set-group">
+        <div class="set-group-title">AI Source</div>
+        <div class="set-row-sub" style="margin-bottom:10px;">Default AI Mode</div>
+        <div class="seg" id="aiModeSeg">
+          <button data-m="auto" onclick="selectMode('auto')">⚡ Auto</button>
+          <button data-m="local" onclick="selectMode('local')">🧠 Local</button>
+          <button data-m="gemini" onclick="selectMode('gemini')">✨ Gemini</button>
+        </div>
+      </div>
+      <div class="set-group">
+        <div class="set-group-title">AI Behavior</div>
+        <div class="set-row">
+          <div><div class="set-row-label">Local AI</div><div class="set-row-sub">Answer from offline knowledge first</div></div>
+          <div class="toggle on" onclick="toggleSwitch(this)"></div>
+        </div>
+        <div class="set-row">
+          <div><div class="set-row-label">Gemini fallback</div><div class="set-row-sub">Used when local knowledge is a weak match</div></div>
+          <div class="toggle on" onclick="toggleSwitch(this)"></div>
+        </div>
+      </div>
+      <div class="set-group">
+        <div class="set-group-title">Response Style</div>
+        <div class="seg">
+          <button class="active">Concise</button>
+          <button>Balanced</button>
+          <button>Detailed</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="set-section" data-sec="memory">
+      <div class="stat-grid">
+        <div class="stat-box"><b id="memCount">0</b><span>Saved memories</span></div>
+        <div class="stat-box"><b id="memStatus">On</b><span>Memory status</span></div>
+      </div>
+      <div class="set-group">
+        <div class="set-row">
+          <div><div class="set-row-label">Enable memory</div><div class="set-row-sub">Remember useful info across chats</div></div>
+          <div class="toggle on" id="memoryEnabledToggle" onclick="toggleMemoryEnabled(this)"></div>
+        </div>
+      </div>
+      <div class="set-group">
+        <div class="set-group-title">Add a memory</div>
+        <div class="composer-row" style="gap:8px;">
+          <input id="newMemoryInput" placeholder="e.g. Prefers concise answers" style="flex:1;padding:9px 12px;border-radius:10px;background:var(--bg-sunken);border:1px solid var(--border);font-size:13px;color:var(--text);" onkeydown="if(event.key==='Enter'){event.preventDefault(); submitNewMemory();}">
+          <button class="composer-btn" style="background:linear-gradient(135deg, var(--blue), var(--cyan));color:#fff;" onclick="submitNewMemory()" title="Save memory">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="set-group">
+        <div class="set-group-title">Recent memories</div>
+        <div id="memoryList"><div style="font-size:12.5px;color:var(--text-faint);">No saved memories yet.</div></div>
+      </div>
+      <button class="danger-btn" onclick="clearAllMemoriesUI()">Clear all memory</button>
+    </div>
+
+    <div class="set-section" data-sec="files">
+      <div class="set-group">
+        <div class="set-group-title">Uploaded files</div>
+        <div id="settingsFileList" style="font-size:12.5px;color:var(--text-faint);">No files uploaded yet.</div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.22/dist/katex.min.css" crossorigin="anonymous">
+<script src="https://cdn.jsdelivr.net/npm/marked@15.0.7/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.6/dist/purify.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.22/dist/katex.min.js" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.22/dist/contrib/auto-render.min.js" crossorigin="anonymous"></script>
+<script>
+/* ============================================================
+   STATE
+============================================================ */
+const state = {
+  theme: 'dark',
+  currentUid: null, // set by the Firebase auth block below; gates all Firestore conversation persistence
+  // Intentionally empty until a real Firebase user is authenticated — see the Firebase
+  // block near the end of this file. Nothing here is ever shown pre-auth (#app stays
+  // hidden), and no demo/placeholder identity or conversation content is hardcoded.
+  conversations: [],
+  activeId: null,
+  generating: false,
+  genToken: 0,
+  genTimers: [],
+  aiMode: 'auto', // 'auto' | 'local' | 'gemini' — persists for the session only, resets on reload
+  activeAbortController: null, // lets Stop actually cancel an in-progress SSE stream, not just ignore it
+  attachedFiles: [],
+  uploadedAll: [],
+  memories: [],
+  memoryEnabled: true,
+};
+
+/* AI Source modes — controls routing only. Real backend routing must mirror this:
+   auto -> Personal_AI_V2 local search, weak/no match -> Gemini API
+   local -> Personal_AI_V2 only, Gemini must never be called
+   gemini -> Gemini API only, local knowledge must never be used */
+const AI_MODES = {
+  auto:   { icon:'⚡', label:'Auto',            sub:'Local → Gemini fallback',   cls:'auto',   pillText:'Auto' },
+  local:  { icon:'🧠', label:'Local Knowledge', sub:'Offline Personal AI only',  cls:'local',  pillText:'Local Knowledge' },
+  gemini: { icon:'✨', label:'Gemini',          sub:'Gemini only',               cls:'gemini', pillText:'Gemini' },
+};
+
+const LOCAL_KB = [
+  {kw:['round robin'], a:"**Round Robin** is a CPU scheduling algorithm where each process gets a fixed time slice (quantum) in a cyclic order. It's preemptive, fair, and commonly used in time-sharing systems.\n\n- Simple and starvation-free\n- Performance depends heavily on time quantum size\n- Too small a quantum increases context-switch overhead"},
+  {kw:['inheritance'], a:"**Inheritance** lets a class (subclass) acquire properties and behavior from another class (superclass), enabling code reuse and hierarchical relationships.\n\n```java\nclass Animal {\n  void eat(){ System.out.println(\"eating\"); }\n}\nclass Dog extends Animal {\n  void bark(){ System.out.println(\"barking\"); }\n}\n```"},
+  {kw:['data structure','dsa'], a:"A **data structure** is a way of organizing and storing data for efficient access and modification — arrays, linked lists, stacks, queues, trees, and graphs are the core building blocks used across DSA."},
+  {kw:['operating system','os '], a:"An **Operating System** manages hardware and software resources, providing services like process scheduling, memory management, file systems, and I/O handling."},
+];
+
+/* ============================================================
+   BOOT SEQUENCE
+============================================================ */
+window.addEventListener('load', ()=>{
+  setTimeout(()=>{
+    document.getElementById('splash').classList.add('hide');
+    // Which screen (#login or #app) is visible underneath is now decided by real
+    // Firebase auth state — see the Firebase Authentication block near the end of this file.
+  }, 2200);
+});
+
+function signIn(){
+  const bridge = window.firebaseAuthBridge;
+  if(!bridge){ return; } // Firebase not ready yet — button click before scripts finished loading
+  bridge.clearLoginError();
+  const btn = document.querySelector('#login .google-btn');
+  if(btn) btn.disabled = true;
+  bridge.signIn()
+    .catch(err=>{
+      const msg = bridge.friendlyAuthError(err);
+      if(msg) bridge.showLoginError(msg);
+    })
+    .finally(()=>{ if(btn) btn.disabled = false; });
+  // On success, the onAuthStateChanged listener (Firebase block below) shows #app.
+}
+function signOut(){
+  const bridge = window.firebaseAuthBridge;
+  if(!bridge){ return; }
+  bridge.signOut();
+  // The onAuthStateChanged listener (Firebase block below) returns the user to #login.
+}
+
+/* ============================================================
+   THEME
+============================================================ */
+function setTheme(v){
+  state.theme = v;
+  const applied = v === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark':'light') : v;
+  document.documentElement.setAttribute('data-theme', applied);
+  document.querySelectorAll('#themeSeg button').forEach(b=>b.classList.toggle('active', b.dataset.v===v));
+}
+function cycleTheme(){
+  const order = ['dark','light','system'];
+  const next = order[(order.indexOf(state.theme)+1)%3];
+  setTheme(next);
+}
+setTheme('dark');
+
+/* ============================================================
+   SIDEBAR / SETTINGS TOGGLES
+============================================================ */
+function toggleSidebar(open){
+  document.getElementById('sidebar').classList.toggle('show', open);
+  document.getElementById('overlay').classList.toggle('show', open);
+}
+function toggleSettings(open){
+  document.getElementById('settingsPanel').classList.toggle('show', open);
+  document.getElementById('settingsOverlay').classList.toggle('show', open);
+}
+const SET_TABS = [
+  {id:'account', label:'Account'},
+  {id:'appearance', label:'Appearance'},
+  {id:'ai', label:'AI'},
+  {id:'memory', label:'Memory'},
+  {id:'files', label:'Files'},
+];
+document.getElementById('setTabs').innerHTML = SET_TABS.map((t,i)=>
+  `<button class="set-tab ${i===0?'active':''}" data-t="${t.id}" onclick="switchSetTab('${t.id}')">${t.label}</button>`
+).join('');
+function switchSetTab(id){
+  document.querySelectorAll('.set-tab').forEach(b=>b.classList.toggle('active', b.dataset.t===id));
+  document.querySelectorAll('.set-section').forEach(s=>s.classList.toggle('active', s.dataset.sec===id));
+}
+function toggleSwitch(el){ el.classList.toggle('on'); }
+
+/* ============================================================
+   MEMORY — real Firestore-backed data, no demo values
+============================================================ */
+function relativeTime(ts){
+  if(!ts) return '';
+  const diffMs = Date.now() - ts;
+  const mins = Math.floor(diffMs / 60000);
+  if(mins < 1) return 'just now';
+  if(mins < 60) return `${mins} minute${mins===1?'':'s'} ago`;
+
+  const d = new Date(ts);
+  const now = new Date();
+  const startOfDay = dt => new Date(dt.getFullYear(), dt.getMonth(), dt.getDate()).getTime();
+  const diffDays = Math.round((startOfDay(now) - startOfDay(d)) / 86400000);
+  const clock = d.toLocaleTimeString(undefined, { hour:'numeric', minute:'2-digit' });
+
+  if(diffDays <= 0) return `today, ${clock}`;
+  if(diffDays === 1) return `yesterday, ${clock}`;
+  if(diffDays < 7) return `${d.toLocaleDateString(undefined, { weekday:'long' })}, ${clock}`;
+  return `${d.toLocaleDateString(undefined, { month:'short', day:'numeric' })}, ${clock}`;
+}
+
+function renderMemories(){
+  const list = document.getElementById('memoryList');
+  const countEl = document.getElementById('memCount');
+  const statusEl = document.getElementById('memStatus');
+  if(countEl) countEl.textContent = String(state.memories.length);
+  if(statusEl) statusEl.textContent = state.memoryEnabled ? 'On' : 'Off';
+  const toggle = document.getElementById('memoryEnabledToggle');
+  if(toggle) toggle.classList.toggle('on', state.memoryEnabled);
+  if(!list) return;
+  if(!state.memories.length){
+    list.innerHTML = `<div style="font-size:12.5px;color:var(--text-faint);">No saved memories yet.</div>`;
+    return;
+  }
+  list.innerHTML = state.memories.map(m => `
+    <div class="mem-item">
+      <span>${escapeHtml(m.text)}<span class="mem-time">Saved ${relativeTime(m.createdAt)}</span></span>
+      <button onclick="deleteMemoryUI('${m.id}')" title="Delete">✕</button>
+    </div>`).join('');
+}
+
+async function refreshMemoriesFromStore(){
+  if(!state.currentUid || !window.memoryStore) return;
+  const [memories, enabled] = await Promise.all([
+    window.memoryStore.loadMemories(state.currentUid),
+    window.memoryStore.loadMemoryEnabled(state.currentUid)
+  ]);
+  state.memories = memories;
+  state.memoryEnabled = enabled;
+  renderMemories();
+}
+
+async function submitNewMemory(){
+  const input = document.getElementById('newMemoryInput');
+  const text = (input.value || '').trim();
+  if(!text || !state.currentUid || !window.memoryStore) return;
+  input.value = '';
+  const id = await window.memoryStore.addMemory(state.currentUid, text);
+  if(id){
+    state.memories.unshift({ id, text, createdAt: Date.now() });
+    renderMemories();
+  }
+}
+async function deleteMemoryUI(id){
+  if(!state.currentUid || !window.memoryStore) return;
+  state.memories = state.memories.filter(m => m.id !== id);
+  renderMemories();
+  await window.memoryStore.deleteMemory(state.currentUid, id);
+}
+async function clearAllMemoriesUI(){
+  if(!state.currentUid || !window.memoryStore) return;
+  state.memories = [];
+  renderMemories();
+  await window.memoryStore.clearAllMemories(state.currentUid);
+}
+async function toggleMemoryEnabled(el){
+  const enabled = !state.memoryEnabled;
+  state.memoryEnabled = enabled;
+  el.classList.toggle('on', enabled);
+  const statusEl = document.getElementById('memStatus');
+  if(statusEl) statusEl.textContent = enabled ? 'On' : 'Off';
+  if(state.currentUid && window.memoryStore){
+    await window.memoryStore.setMemoryEnabled(state.currentUid, enabled);
+  }
+}
+
+/* ============================================================
+   AI SOURCE MODE SWITCH
+============================================================ */
+function checkIcon(){ return `<svg class="mo-check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6 9 17l-5-5"/></svg>`; }
+
+function renderModePill(){
+  const m = AI_MODES[state.aiMode];
+  const pill = document.getElementById('modePill');
+  pill.className = 'source-pill ' + m.cls;
+  document.getElementById('modePillIcon').textContent = m.icon;
+  document.getElementById('modePillText').textContent = m.pillText;
+}
+
+function renderModeSheetBody(){
+  const body = document.getElementById('modeSheetBody');
+  body.innerHTML = Object.entries(AI_MODES).map(([key, m])=>{
+    const selected = state.aiMode === key;
+    return `<button class="mode-option ${selected?'selected':''}" role="option" aria-selected="${selected}" onclick="selectMode('${key}')">
+      <span class="mo-icon mo-${m.cls}">${m.icon}</span>
+      <span class="mo-text"><span class="mo-title">${m.label}</span><span class="mo-sub">${m.sub}</span></span>
+      ${selected ? checkIcon() : ''}
+    </button>`;
+  }).join('');
+}
+
+function syncAiModeSettingsSeg(){
+  document.querySelectorAll('#aiModeSeg button').forEach(b=>b.classList.toggle('active', b.dataset.m === state.aiMode));
+}
+
+function selectMode(key){
+  if(!AI_MODES[key]) return;
+  state.aiMode = key;
+  renderModePill();
+  renderModeSheetBody();
+  syncAiModeSettingsSeg();
+  closeModeSheet();
+}
+
+function positionModeSheet(){
+  const sheet = document.getElementById('modeSheet');
+  if(window.innerWidth > 860){
+    const rect = document.getElementById('modePill').getBoundingClientRect();
+    sheet.style.top = (rect.bottom + 8) + 'px';
+    sheet.style.right = (window.innerWidth - rect.right) + 'px';
+    sheet.style.left = 'auto';
+  } else {
+    sheet.style.top = ''; sheet.style.right = ''; sheet.style.left = '';
+  }
+}
+
+function modeSheetKeyHandler(e){
+  if(e.key === 'Escape'){ e.preventDefault(); closeModeSheet(); }
+}
+
+function openModeSheet(){
+  renderModeSheetBody();
+  positionModeSheet();
+  document.getElementById('modeSheetOverlay').classList.add('show');
+  document.getElementById('modeSheet').classList.add('show');
+  document.getElementById('modePill').setAttribute('aria-expanded', 'true');
+  document.addEventListener('keydown', modeSheetKeyHandler);
+  const first = document.querySelector('#modeSheetBody .mode-option');
+  if(first) first.focus();
+}
+function closeModeSheet(){
+  document.getElementById('modeSheetOverlay').classList.remove('show');
+  document.getElementById('modeSheet').classList.remove('show');
+  document.getElementById('modePill').setAttribute('aria-expanded', 'false');
+  document.removeEventListener('keydown', modeSheetKeyHandler);
+}
+function toggleModeSheet(){
+  const isOpen = document.getElementById('modeSheet').classList.contains('show');
+  if(isOpen) closeModeSheet(); else openModeSheet();
+}
+window.addEventListener('resize', ()=>{
+  if(document.getElementById('modeSheet').classList.contains('show')) positionModeSheet();
+});
+document.querySelectorAll('.seg').forEach(seg=>{
+  seg.querySelectorAll('button').forEach(btn=>{
+    if(!btn.dataset.v && !btn.dataset.m) btn.addEventListener('click', ()=>{
+      seg.querySelectorAll('button').forEach(b=>b.classList.remove('active'));
+      btn.classList.add('active');
+    });
+  });
+});
+
+/* ============================================================
+   CONVERSATIONS
+============================================================ */
+/* Thin bridge into Firestore (see the Firebase block near the end of this file).
+   No-ops until a user is signed in and Firestore has initialized, so nothing
+   here changes behavior for a signed-out or pre-auth state. */
+function persistConversation(conv){
+  if(!conv || !state.currentUid || !window.conversationStore) return;
+  window.conversationStore.saveConversation(state.currentUid, conv).then(ok=>{
+    if(!ok) showSaveErrorToast("Couldn't save your conversation — check your connection.");
+  });
+}
+function persistLastActive(id){
+  if(!state.currentUid || !window.conversationStore) return;
+  window.conversationStore.setLastActive(state.currentUid, id);
+}
+/* Small, unobtrusive failure indicator — independent of the composer/sidebar layout,
+   only ever appears on an actual save error so a failed write is never mistaken for a
+   successful one. */
+let saveErrorToastTimer = null;
+function showSaveErrorToast(message){
+  let el = document.getElementById('saveErrorToast');
+  if(!el){
+    el = document.createElement('div');
+    el.id = 'saveErrorToast';
+    el.style.cssText = 'position:fixed; left:50%; bottom:calc(90px + env(safe-area-inset-bottom)); transform:translateX(-50%); z-index:200; background:var(--bg-elev); border:1px solid #EF4444; color:var(--text); padding:10px 16px; border-radius:12px; font-size:12.5px; box-shadow:var(--shadow); max-width:88vw; text-align:center;';
+    document.body.appendChild(el);
+  }
+  el.textContent = '⚠️ ' + message;
+  el.style.display = 'block';
+  clearTimeout(saveErrorToastTimer);
+  saveErrorToastTimer = setTimeout(()=>{ el.style.display = 'none'; }, 4500);
+}
+/* Records what was actually used to answer — only fields the /api/chat response
+   provides. Nothing here is fabricated; missing fields are stored as null. */
+function persistSearchHistory(entry){
+  if(!state.currentUid || !window.searchHistoryStore) return;
+  window.searchHistoryStore.saveSearchHistoryEntry(state.currentUid, entry);
+}
+
+/* Groups conversations by real elapsed time from creation — recomputed on every
+   render, so "Today" -> "Yesterday" -> weekday -> date transitions correctly as
+   time passes, instead of a static label baked in once at creation. */
+function dateGroupLabel(ts){
+  if(!ts) return 'Earlier';
+  const d = new Date(ts);
+  const now = new Date();
+  const startOfDay = dt => new Date(dt.getFullYear(), dt.getMonth(), dt.getDate()).getTime();
+  const diffDays = Math.round((startOfDay(now) - startOfDay(d)) / 86400000);
+  if(diffDays <= 0) return 'Today';
+  if(diffDays === 1) return 'Yesterday';
+  if(diffDays < 7) return d.toLocaleDateString(undefined, { weekday:'long' });
+  return d.toLocaleDateString(undefined, { month:'short', day:'numeric' });
+}
+
+function renderConvList(){
+  const q = document.getElementById('convSearch').value.toLowerCase().trim();
+  const matches = c=>{
+    if(!q) return true;
+    if(c.title.toLowerCase().includes(q)) return true;
+    return (c.messages||[]).some(m => typeof m.text === 'string' && m.text.toLowerCase().includes(q));
+  };
+  const groups = {};
+  const groupOrder = [];
+  state.conversations.filter(matches).forEach(c=>{
+    const label = dateGroupLabel(c.createdAt);
+    if(!groups[label]){ groups[label] = []; groupOrder.push(label); }
+    groups[label].push(c);
+  });
+  const priority = { 'Today':0, 'Yesterday':1 };
+  groupOrder.sort((a,b) => (priority[a] ?? 2) - (priority[b] ?? 2));
+
+  let html = '';
+  groupOrder.forEach(g=>{
+    html += `<div class="sb-group-label">${g}</div>`;
+    groups[g].forEach(c=>{
+      html += `<div class="conv-item ${c.id===state.activeId?'active':''}" onclick="switchConversation('${c.id}')">
+        <span class="dot"></span><span>${escapeHtml(c.title)}</span>
+        <span class="conv-menu" onclick="event.stopPropagation(); renameConv('${c.id}')">✎</span>
+      </div>`;
+    });
+  });
+  document.getElementById('convList').innerHTML = html || (q
+    ? `<div style="padding:20px 10px;color:var(--text-faint);font-size:12.5px;">No conversations found</div>`
+    : `<div style="padding:20px 10px;color:var(--text-faint);font-size:12.5px;">No conversations yet.<br>Ask your first question to get started.</div>`);
+}
+function renameConv(id){
+  const c = state.conversations.find(c=>c.id===id);
+  const name = prompt('Rename conversation', c.title);
+  if(name){
+    c.title = name;
+    renderConvList();
+    if(id===state.activeId) document.getElementById('topbarTitle').textContent = name;
+    persistConversation(c);
+  }
+}
+function switchConversation(id){
+  state.activeId = id;
+  const c = state.conversations.find(c=>c.id===id);
+  document.getElementById('topbarTitle').textContent = c.title;
+  renderConvList();
+  renderMessages();
+  toggleSidebar(false);
+  persistLastActive(id);
+}
+function newChat(){
+  const id = 'c'+Date.now();
+  const conv = {id, title:'New Chat', group:'Today', createdAt: Date.now(), messages:[]};
+  state.conversations.unshift(conv);
+  switchConversation(id);
+  persistConversation(conv);
+}
+
+/* ============================================================
+   RENDER MESSAGES
+============================================================ */
+function activeConv(){ return state.conversations.find(c=>c.id===state.activeId); }
+
+function placeComposer(mode){
+  const core = document.getElementById('composerCore');
+  const bottomWrap = document.getElementById('composerWrap');
+  const centeredSlot = document.getElementById('centeredComposerSlot');
+  if(!core || !bottomWrap){ console.error('Personal AI: composer elements missing from DOM'); return; }
+  if(mode === 'centered' && centeredSlot){
+    centeredSlot.appendChild(core);
+    bottomWrap.classList.add('hidden');
+  } else {
+    bottomWrap.appendChild(core);
+    bottomWrap.classList.remove('hidden');
+  }
+}
+
+function renderMessages(){
+  const conv = activeConv();
+  const inner = document.getElementById('chatInner');
+
+  // CRITICAL: the real composer (#composerCore — the actual textarea/buttons, not a
+  // copy) may currently be living inside #chatInner's subtree if the previous render
+  // was the centered first-search state. Rescue it back to the bottom dock BEFORE
+  // wiping #chatInner's innerHTML below — otherwise this reassignment destroys the
+  // live composer node entirely, and it can never be re-found afterward.
+  placeComposer('bottom');
+
+  if(!conv || !conv.messages.length){
+    inner.innerHTML = `
+      <div class="empty-state">
+        <div class="core"><div class="glow"></div><div class="ring"></div><div class="nucleus"></div></div>
+        <div class="brand-wordmark">Personal AI</div>
+        <p>Ask anything — I'll check local knowledge first, then Gemini if needed.</p>
+        <div class="centered-composer-slot" id="centeredComposerSlot"></div>
+        <div class="suggest-row">
+          <button class="suggest-chip" onclick="quickAsk('Explain Round Robin scheduling')">Explain Round Robin scheduling</button>
+          <button class="suggest-chip" onclick="quickAsk('What is inheritance in Java?')">What is inheritance in Java?</button>
+          <button class="suggest-chip" onclick="quickAsk('Summarize the latest AI trends')">Summarize the latest AI trends</button>
+        </div>
+      </div>`;
+    placeComposer('centered'); // safe now — composerCore is intact, just re-parking it
+    return;
+  }
+  inner.innerHTML = conv.messages.map((m,i)=>renderMsg(m,i)).join('');
+  inner.querySelectorAll('.bubble').forEach(renderMath);
+  placeComposer('bottom');
+  document.getElementById('chatScroll').scrollTop = 999999;
+}
+
+function markdownFallback(block){
+  // Safe, dependency-free Markdown subset. It is used when the Markdown CDN is
+  // blocked/offline, so users still see headings, lists, emphasis, links and tables.
+  const inline = value => {
+    let x = escapeHtml(String(value ?? ''));
+    x = x.replace(/`([^`]+)`/g, '<code>$1</code>');
+    x = x.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+    x = x.replace(/__(.+?)__/g, '<strong>$1</strong>');
+    x = x.replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, '$1<em>$2</em>');
+    x = x.replace(/~~(.+?)~~/g, '<del>$1</del>');
+    x = x.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+    return x;
+  };
+  const lines = String(block ?? '').replace(/\r/g, '').split('\n');
+  const out = [];
+  let paragraph = [], listType = null, listItems = [], tableRows = [];
+  const flushParagraph = () => { if(paragraph.length){ out.push('<p>' + paragraph.map(inline).join('<br>') + '</p>'); paragraph=[]; } };
+  const flushList = () => { if(listItems.length){ out.push(`<${listType}>` + listItems.map(v=>`<li>${inline(v)}</li>`).join('') + `</${listType}>`); listItems=[]; listType=null; } };
+  const flushTable = () => {
+    if(!tableRows.length) return;
+    const rows=tableRows.map(row=>row.split('|').slice(1,-1).map(c=>c.trim()));
+    const isSep = row => row.every(c=>/^:?-{3,}:?$/.test(c));
+    const header = rows.length>1 && isSep(rows[1]) ? rows[0] : null;
+    const body = header ? rows.slice(2) : rows;
+    let html='<div class="markdown-table-wrap"><table class="markdown-table">';
+    if(header) html+='<thead><tr>'+header.map(c=>`<th>${inline(c)}</th>`).join('')+'</tr></thead>';
+    html+='<tbody>'+body.filter(r=>!isSep(r)).map(r=>'<tr>'+r.map(c=>`<td>${inline(c)}</td>`).join('')+'</tr>').join('')+'</tbody></table></div>';
+    out.push(html); tableRows=[];
+  };
+  for(const raw of lines){
+    const line=raw.trim();
+    if(line.includes('|') && /^\|.*\|$/.test(line)){
+      flushParagraph(); flushList(); tableRows.push(line); continue;
+    }
+    flushTable();
+    if(!line){ flushParagraph(); flushList(); continue; }
+    const h=line.match(/^(#{1,6})\s+(.+)$/);
+    if(h){ flushParagraph(); flushList(); const level=h[1].length; out.push(`<h${level}>${inline(h[2])}</h${level}>`); continue; }
+    const ul=line.match(/^[-*+]\s+(.+)$/), ol=line.match(/^\d+[.)]\s+(.+)$/);
+    if(ul || ol){ flushParagraph(); const type=ul?'ul':'ol'; if(listType && listType!==type) flushList(); listType=type; listItems.push((ul||ol)[1]); continue; }
+    if(/^>\s?/.test(line)){ flushParagraph(); flushList(); out.push(`<blockquote>${inline(line.replace(/^>\s?/,''))}</blockquote>`); continue; }
+    flushList(); paragraph.push(line);
+  }
+  flushParagraph(); flushList(); flushTable();
+  return out.join('');
+}
+function mdLite(text){
+  const source = String(text ?? '');
+  const blocks = source.split(/```/);
+  let out = '';
+  blocks.forEach((block, i)=>{
+    if(i % 2 === 1){
+      const lines = block.split('\n');
+      const first = (lines[0] || '').trim();
+      const hasLanguage = /^[a-zA-Z0-9_+.-]{1,24}$/.test(first);
+      const lang = hasLanguage ? first : '';
+      const code = (hasLanguage ? lines.slice(1) : lines).join('\n').trim();
+      out += `<div class="codeblock"><div class="cb-head"><span>${escapeHtml(lang||'code')}</span><button onclick="copyText(this)" data-code="${encodeURIComponent(code)}">copy</button></div><pre><code>${escapeHtml(code)}</code></pre></div>`;
+    } else {
+      let rendered = '';
+      try {
+        if(window.marked && typeof window.marked.parse === 'function'){
+          rendered = window.marked.parse(block, {gfm:true, breaks:true});
+          if(window.DOMPurify) rendered = window.DOMPurify.sanitize(rendered, {USE_PROFILES:{html:true}});
+          else rendered = markdownFallback(block);
+        } else rendered = markdownFallback(block);
+      } catch(err) {
+        console.warn('Personal AI: using built-in Markdown renderer.', err);
+        rendered = markdownFallback(block);
+      }
+      out += rendered;
+    }
+  });
+  return out;
+}
+function fallbackMathText(value){
+  return String(value)
+    .replace(/\\(?:longrightarrow|rightarrow|to)\b/g,'→')
+    .replace(/\\(?:Longrightarrow|Rightarrow)\b/g,'⇒')
+    .replace(/\\(?:leftarrow|gets)\b/g,'←')
+    .replace(/\\leftrightarrow\b/g,'↔')
+    .replace(/\\(?:times|cdot)\b/g,'×')
+    .replace(/\\div\b/g,'÷')
+    .replace(/\\pm\b/g,'±')
+    .replace(/\\neq\b/g,'≠').replace(/\\leq\b/g,'≤').replace(/\\geq\b/g,'≥')
+    .replace(/\\infty\b/g,'∞').replace(/\\sum\b/g,'∑').replace(/\\pi\b/g,'π')
+    .replace(/\\alpha\b/g,'α').replace(/\\beta\b/g,'β').replace(/\\theta\b/g,'θ')
+    .replace(/\\frac\s*\{([^{}]+)\}\s*\{([^{}]+)\}/g,'($1)/($2)')
+    .replace(/\\sqrt\s*\{([^{}]+)\}/g,'√($1)')
+    .replace(/\\text\s*\{([^{}]+)\}/g,'$1')
+    .replace(/\\left|\\right/g,'')
+    .replace(/\\([{}])/g,'$1');
+}
+function renderMath(container){
+  if(!container) return;
+  if(typeof window.renderMathInElement === 'function'){
+    try {
+      window.renderMathInElement(container, {
+        delimiters:[
+          {left:'$$',right:'$$',display:true},
+          {left:'\\[',right:'\\]',display:true},
+          {left:'\\(',right:'\\)',display:false},
+          {left:'$',right:'$',display:false}
+        ],
+        throwOnError:false,
+        ignoredTags:['script','noscript','style','textarea','pre','code']
+      });
+      return;
+    } catch(err) { console.warn('Personal AI: math rendering skipped.', err); }
+  }
+  // CDN-independent fallback: convert common LaTeX commands into readable symbols.
+  const walker=document.createTreeWalker(container, NodeFilter.SHOW_TEXT, {
+    acceptNode(node){
+      const parent=node.parentElement;
+      if(!parent || parent.closest('pre,code,script,style,textarea,.katex')) return NodeFilter.FILTER_REJECT;
+      return /\\(?:rightarrow|leftarrow|Rightarrow|times|frac|sqrt|alpha|beta|theta|pi|infty|neq|leq|geq|text)\b|\$/.test(node.nodeValue) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+    }
+  });
+  const nodes=[]; while(walker.nextNode()) nodes.push(walker.currentNode);
+  nodes.forEach(node=>{
+    const v=fallbackMathText(node.nodeValue).replace(/\$\$([\s\S]*?)\$\$/g,'$1').replace(/\$([^$\n]+)\$/g,'$1').replace(/\\\[([\s\S]*?)\\\]/g,'$1').replace(/\\\((.*?)\\\)/g,'$1');
+    node.nodeValue=v;
+  });
+}
+
+function escapeHtml(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function copyText(btn){
+  const code = decodeURIComponent(btn.dataset.code);
+  navigator.clipboard?.writeText(code);
+  const old = btn.textContent; btn.textContent = 'copied'; setTimeout(()=>btn.textContent=old, 1200);
+}
+function copyBubble(btn, id){
+  const conv = activeConv(); const m = conv.messages[id];
+  navigator.clipboard?.writeText(m.text);
+  btn.innerHTML = '✓'; btn.classList.add('copied');
+  setTimeout(()=>{ btn.innerHTML = copyIcon(); btn.classList.remove('copied'); }, 1200);
+}
+function copyIcon(){ return `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`; }
+function speakerIcon(){ return `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>`; }
+
+/* Read Aloud — uses the browser's built-in speech synthesis, no backend involved */
+function readAloud(btn, id){
+  if(!('speechSynthesis' in window)){ return; }
+  const conv = activeConv(); const m = conv.messages[id];
+  const alreadyReading = btn.classList.contains('reading');
+  window.speechSynthesis.cancel();
+  document.querySelectorAll('.msg-actions button.reading').forEach(b=>{ b.classList.remove('reading'); b.innerHTML = speakerIcon(); });
+  if(alreadyReading) return; // clicking again just stops it
+  const plain = m.text.replace(/```[\s\S]*?```/g,' code block omitted ').replace(/[*`#]/g,'');
+  const utter = new SpeechSynthesisUtterance(plain);
+  utter.onend = ()=>{ btn.classList.remove('reading'); btn.innerHTML = speakerIcon(); };
+  utter.onerror = ()=>{ btn.classList.remove('reading'); btn.innerHTML = speakerIcon(); };
+  btn.classList.add('reading');
+  window.speechSynthesis.speak(utter);
+}
+
+function sourceBadge(source, time, fallback){
+  if(source==='local') return `<span class="msg-meta">🧠 Local Knowledge · ${time}</span>`;
+  if(source==='gemini') return fallback ? `<span class="msg-meta">🌐 Gemini · Fallback</span>` : `<span class="msg-meta">🌐 Gemini</span>`;
+  if(source==='live') return `<span class="msg-meta">🌐 Live Report</span>`;
+  if(source==='doc') return `<span class="msg-meta">📄 Uploaded Document · ${time}</span>`;
+  return '';
+}
+
+function renderMsg(m, i){
+  if(m.role==='file'){
+    return `<div class="msg user"><div class="avatar-sm">A</div><div class="msg-body">${fileCardHtml(m.file, true)}</div></div>`;
+  }
+  if(m.role==='user'){
+    return `<div class="msg user"><div class="avatar-sm">A</div><div class="msg-body"><div class="bubble">${mdLite(m.text)}</div></div></div>`;
+  }
+  if(m.role==='error'){
+    return `<div class="msg ai">
+      <div class="avatar-sm"></div>
+      <div class="msg-body">
+        <div class="bubble" style="display:flex;align-items:center;gap:10px;">
+          <span style="font-size:16px;line-height:1;">⚠️</span>
+          <span>${escapeHtml(m.text)}</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;">
+          <button class="suggest-chip" style="padding:6px 12px;font-size:11.5px;" onclick="regenerate(${i})">↻ Try Again</button>
+        </div>
+      </div>
+    </div>`;
+  }
+  const safeText = (typeof m.text === 'string' && m.text.trim()) ? m.text : '⚠️ I received an empty response. Please try again.';
+  const liveSources = m.source === 'live' && Array.isArray(m.searchInfo?.evidence) && m.searchInfo.evidence.length ? m.searchInfo.evidence : (m.source === 'live' && Array.isArray(m.searchInfo?.sources) ? m.searchInfo.sources : []);
+  const sourcesHtml = liveSources.length ? `<div class="live-sources"><div class="live-sources-title">Sources &amp; evidence</div>${liveSources.slice(0,6).map(src=>{ const rawUrl=typeof src.url==='string' ? src.url : ''; let safeUrl=''; try{const parsed=new URL(rawUrl); if(['http:','https:'].includes(parsed.protocol)) safeUrl=parsed.href;}catch{} const title=escapeHtml(src.title || src.name || rawUrl || 'Source'); const snippet=escapeHtml(src.snippet || src.evidence || 'Open the source for supporting details.'); return `<div class="live-source-item">${safeUrl ? `<a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer">${title}</a>` : `<span>${title}</span>`}<div class="live-source-evidence">${snippet}</div></div>`; }).join('')}</div>` : '';
+  return `<div class="msg ai">
+    <div class="avatar-sm"></div>
+    <div class="msg-body">
+      <div class="bubble">${mdLite(safeText)}</div>
+      ${sourcesHtml}
+      <div style="display:flex;align-items:center;gap:10px;">
+        ${sourceBadge(m.source, m.time, m.fallback)}
+        <div class="msg-actions">
+          <button title="Copy" onclick="copyBubble(this, ${i})">${copyIcon()}</button>
+          <button title="Regenerate" onclick="regenerate(${i})"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 4v6h-6M1 20v-6h6"/><path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10m22 4-4.64 4.36A9 9 0 0 1 3.51 15"/></svg></button>
+          <button title="Read aloud" onclick="readAloud(this, ${i})">${speakerIcon()}</button>
+        </div>
+      </div>
+    </div>
+  </div>`;
+}
+
+function fileCardHtml(file, done){
+  return `<div class="file-card ${done?'done':''}">
+    ${done?'':'<div class="scan-line"></div>'}
+    <div class="fico">${file.ext}</div>
+    <div class="fmeta">
+      <div class="fname">${file.name}</div>
+      <div class="fsize">${file.size} ${done? '· <span class="fstatus">Document understood</span>' : '· Scanning…'}</div>
+    </div>
+  </div>`;
+}
+
+/* ============================================================
+   COMPOSER
+============================================================ */
+function autoGrow(el){ el.style.height='auto'; el.style.height=Math.min(el.scrollHeight,160)+'px'; }
+function onComposerInput(el){ autoGrow(el); updateSendAvailability(); }
+function updateSendAvailability(){
+  const input = document.getElementById('msgInput');
+  const btn = document.getElementById('sendBtn');
+  // Disabled only when idle AND empty — while generating the button stays enabled so it can act as Stop.
+  btn.disabled = !state.generating && input.value.trim().length === 0;
+}
+function onComposerKey(e){
+  if(e.key==='Enter' && !e.shiftKey){
+    e.preventDefault();
+    if(state.generating) return; // ignore Enter while a response is streaming
+    const text = document.getElementById('msgInput').value.trim();
+    if(!text) return; // never send an empty message
+    sendMessage();
+  }
+}
+function quickAsk(text){ document.getElementById('msgInput').value = text; updateSendAvailability(); sendMessage(); }
+
+/* Composer wiring lives here, once, via addEventListener rather than inline HTML
+   attributes — the textarea/button nodes are long-lived (see placeComposer's rescue
+   logic above), so binding once at boot is sufficient; they're only ever relocated,
+   never destroyed/recreated. Shift+Enter is left alone (default textarea newline
+   behavior); only a bare Enter is intercepted to send. */
+function initComposer(){
+  const msgInput = document.getElementById('msgInput');
+  const sendBtn = document.getElementById('sendBtn');
+  if(!msgInput || !sendBtn){ console.error('Personal AI: composer inputs not found during init'); return; }
+  msgInput.addEventListener('input', () => onComposerInput(msgInput));
+  msgInput.addEventListener('keydown', onComposerKey);
+  sendBtn.addEventListener('click', sendMessage);
+  updateSendAvailability();
+}
+
+function renderAttachedChips(){
+  const wrap = document.getElementById('attachedFiles');
+  wrap.innerHTML = state.attachedFiles.map((f,i)=>`<div class="mini-file-chip">📎 ${f.name}<button onclick="removeAttached(${i})">✕</button></div>`).join('');
+}
+function removeAttached(i){ state.attachedFiles.splice(i,1); renderAttachedChips(); }
+
+function handleFileUpload(e){
+  const f = e.target.files[0];
+  if(!f) return;
+  const ext = (f.name.split('.').pop()||'FILE').toUpperCase().slice(0,4);
+  const sizeKb = (f.size/1024).toFixed(1)+' KB';
+  const fileObj = {name:f.name, ext, size:sizeKb};
+  const conv = activeConv();
+  conv.messages.push({role:'file', file: fileObj, timestamp: Date.now()});
+  renderMessages();
+  // animate scanning in-place, then mark done
+  setTimeout(()=>{
+    conv.messages[conv.messages.length-1].file.scanned = true;
+    renderMessages();
+    conv.messages.push({role:'ai', text:`File loaded successfully — **${f.name}** is ready. Ask me anything about it.`, source:'doc', time:'0.9s', timestamp: Date.now()});
+    renderMessages();
+    state.attachedFiles.push(fileObj);
+    state.uploadedAll.push(fileObj);
+    renderAttachedChips();
+    renderCtxPanel();
+    persistConversation(conv);
+  }, 1600);
+  e.target.value = '';
+}
+
+/* Client-side heuristic title generator — no extra AI call, no backend change.
+   Strips common question phrasing so titles read like short subjects, e.g.
+   "What is the current Prime Minister of India?" -> "Prime Minister Of India". */
+const TITLE_STOPWORDS = new Set(['of','and','the','in','on','for','to','a','an','is','are','vs']);
+function toTitleCase(s){
+  return s.split(' ').map((w,i)=>{
+    if(!w) return w;
+    const lower = w.toLowerCase();
+    if(i>0 && TITLE_STOPWORDS.has(lower)) return lower;
+    return lower.charAt(0).toUpperCase() + lower.slice(1);
+  }).join(' ');
+}
+function generateTitleFromText(raw){
+  let t = (raw||'').trim().replace(/[?!.]+$/,'').trim();
+  if(!t) return 'New Chat';
+  const prefixPatterns = [
+    /^what is the current\s+/i,
+    /^what was the current\s+/i,
+    /^who is the current\s+/i,
+    /^what('|’)?s the current\s+/i,
+    /^what is\s+/i,
+    /^what are\s+/i,
+    /^who is\s+/i,
+    /^who was\s+/i,
+    /^tell me about\s+/i,
+    /^can you explain\s+/i,
+    /^could you explain\s+/i,
+    /^please explain\s+/i,
+    /^explain\s+/i,
+    /^describe\s+/i,
+    /^define\s+/i,
+  ];
+  for(const p of prefixPatterns){ if(p.test(t)){ t = t.replace(p, ''); break; } }
+  const howMatch = t.match(/^how (?:does|do|did|can|could)\s+(.+?)\s+work\??$/i);
+  if(howMatch){ t = howMatch[1]; }
+  t = t.trim();
+  if(!t) t = (raw||'').trim().replace(/[?!.]+$/,'').trim();
+  if(t.length > 42) t = t.slice(0, 42).trim() + '…';
+  return toTitleCase(t) || 'New Chat';
+}
+
+function sendMessage(){
+  if(state.generating) return stopGeneration(); // Send button doubles as Stop while a response is in progress
+  const input = document.getElementById('msgInput');
+  const text = input.value.trim();
+  if(!text) return; // guard: never send an empty message
+  if(!activeConv()){
+    // No active conversation yet (e.g. sign-in still settling) — create one rather than crash.
+    const id = 'c'+Date.now();
+    const conv = {id, title:'New Chat', group:'Today', createdAt: Date.now(), messages:[]};
+    state.conversations.unshift(conv);
+    state.activeId = id;
+    renderConvList();
+  }
+  const conv = activeConv();
+  conv.messages.push({role:'user', text, timestamp: Date.now()});
+  if(conv.title==='New Chat') conv.title = generateTitleFromText(text);
+  input.value=''; autoGrow(input); updateSendAvailability();
+  renderMessages();
+  renderConvList();
+  document.getElementById('topbarTitle').textContent = conv.title;
+  persistConversation(conv);
+  generateReply(text);
+}
+
+function stopGeneration(){
+  state.generating = false;
+  state.genToken++; // invalidates any in-flight timeouts/stream reads so they no-op even after this returns
+  (state.genTimers||[]).forEach(t=>clearTimeout(t));
+  state.genTimers = [];
+  if(state.activeAbortController){
+    try{ state.activeAbortController.abort(); }catch(e){}
+    state.activeAbortController = null;
+  }
+  const conv = activeConv();
+  if(conv){
+    const idx = conv.messages.findIndex(m=>m.role==='typing');
+    if(idx>-1){
+      // Still just the placeholder — nothing has streamed in yet, safe to remove.
+      conv.messages.splice(idx,1);
+    } else {
+      // A real AI message may already be streaming in with partial text — keep
+      // whatever arrived so far (matches stopping a response mid-stream in
+      // other chat apps) and make sure it survives a refresh.
+      persistConversation(conv);
+    }
+  }
+  setSendState(false);
+  renderMessages();
+}
+function setSendState(generating){
+  state.generating = generating;
+  const btn = document.getElementById('sendBtn');
+  btn.classList.toggle('stop', generating);
+  document.getElementById('sendIcon').outerHTML = generating
+    ? `<svg id="sendIcon" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>`
+    : `<svg id="sendIcon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="m5 12 14-8-5 8 5 8Z"/></svg>`;
+  updateSendAvailability();
+}
+
+function matchLocal(q){
+  const lower = q.toLowerCase();
+  for(const entry of LOCAL_KB){
+    if(entry.kw.some(k=>lower.includes(k))) return entry.a;
+  }
+  return null;
+}
+
+/* Friendly, backend-agnostic error surface — never shows raw errors/stack traces/API details.
+   A real Personal_AI_V2 call would land its failure here via the same catch path. */
+function showGenerationError(conv, idx){
+  conv.messages[idx] = {role:'error', text:"I couldn't generate an answer. Please try again."};
+  setSendState(false);
+  renderMessages();
+}
+
+function isLiveQuery(query){
+  const q = String(query || '').toLowerCase().trim();
+  if(!q) return false;
+  const patterns = [
+    /\b(latest|recent|current|present|today|tonight|now|live|breaking|this week|this month|upcoming)\b/,
+    /\b(news|weather|forecast|showtime|showtimes|cinema|movie|movies|theatre|theater|f1|formula 1|grand prix)\b/,
+    /\b(gta\s*(vi|6)|release date|release news|updates?)\b/
+  ];
+  return patterns.some(re => re.test(q));
+}
+
+function liveReportPayload(data){
+  const answer = typeof data?.answer === 'string' ? data.answer.trim() : '';
+  return {
+    role:'ai',
+    text: answer || '🌐 Live Report is temporarily unavailable. Please try again.',
+    source:'live',
+    fallback:Boolean(data?.fallback),
+    time:'Live',
+    timestamp:Date.now(),
+    searchInfo:{
+      topic:data?.topic ?? null,
+      score:data?.score ?? null,
+      source:'live',
+      fallback:Boolean(data?.fallback),
+      evidence:Array.isArray(data?.evidence) ? data.evidence : [],
+      sources:Array.isArray(data?.sources) ? data.sources : []
+    }
+  };
+}
+
+async function authHeaders(baseHeaders){
+  const headers = Object.assign({}, baseHeaders);
+  try {
+    const bridge = window.firebaseAuthBridge;
+    if(bridge && typeof bridge.getIdToken === 'function'){
+      const idToken = await bridge.getIdToken();
+      if(idToken) headers['Authorization'] = 'Bearer ' + idToken;
+    }
+  } catch(e){ /* token fetch failed: send without auth; server will 401 */ }
+  return headers;
+}
+
+async function requestLiveReport(userText, conv, token, controller){
+  const API_URL = window.PERSONAL_AI_API_URL || 'https://personal-ai-v2-lddx.onrender.com';
+  const headers = await authHeaders({'Content-Type':'application/json'});
+  const response = await fetch(`${API_URL}/api/live-report`, {
+    method:'POST',
+    headers,
+    body:JSON.stringify({message:userText, conversation_id:conv.id}),
+    signal:controller.signal
+  });
+  if(!response.ok) throw new Error(`Live Report API error: ${response.status}`);
+  const contentType = response.headers.get('content-type') || '';
+  if(contentType.includes('text/event-stream')){
+    const reader=response.body.getReader(); const decoder=new TextDecoder(); let buffer=''; let streamed=''; let finalData=null;
+    const parseBlock=(block)=>{ let event='message', dataLine=''; for(const raw of block.replace(/\r/g,'').split('\n')){ if(raw.startsWith('event:')) event=raw.slice(6).trim(); else if(raw.startsWith('data:')) dataLine += raw.slice(5).trim(); } if(!dataLine)return null; try{return {event,payload:JSON.parse(dataLine)}}catch{return null} };
+    while(true){ const {done,value}=await reader.read(); if(done)break; if(token!==state.genToken){try{await reader.cancel()}catch{};return null;} buffer += decoder.decode(value,{stream:true}); let pos; while((pos=buffer.indexOf('\n\n'))!==-1){ const parsed=parseBlock(buffer.slice(0,pos)); buffer=buffer.slice(pos+2); if(!parsed)continue; if(parsed.event==='chunk') streamed += String(parsed.payload?.text||''); else if(parsed.event==='done') finalData=parsed.payload||{}; else if(parsed.event==='error') throw new Error(parsed.payload?.message||'Live Report unavailable'); }}
+    const data=finalData||{}; data.answer=data.answer||streamed; return data;
+  }
+  return await response.json();
+}
+
+async function generateReply(userText){
+  const conv = activeConv();
+  const token = ++state.genToken;
+
+  state.genTimers = [];
+  setSendState(true);
+
+  conv.messages.push({
+    role:'typing',
+    label:'Thinking...',
+    source: state.aiMode === 'gemini' ? 'gemini' : 'local'
+  });
+
+  renderMessages();
+
+  const controller = new AbortController();
+  state.activeAbortController = controller;
+
+  // Current/live questions bypass the local-first Gemini fallback path and use the
+  // dedicated Live Report endpoint. This keeps ordinary study queries offline-first.
+  if(state.aiMode === 'auto' && isLiveQuery(userText)){
+    try{
+      const data = await requestLiveReport(userText, conv, token, controller);
+      if(token !== state.genToken || !data) return;
+      const idx = conv.messages.findIndex(m=>m.role==='typing');
+      if(idx === -1) return;
+      conv.messages[idx] = liveReportPayload(data);
+      setSendState(false);
+      renderMessages();
+      persistConversation(conv);
+      persistSearchHistory({query:userText, conversationId:conv.id, source:'live', fallback:Boolean(data.fallback), topic:data.topic??null, score:data.score??null, answerPreview:(data.answer||'').slice(0,200)});
+      return;
+    }catch(err){
+      if(err?.name==='AbortError') return;
+      const idx=conv.messages.findIndex(m=>m.role==='typing');
+      if(idx!==-1){ conv.messages[idx]={role:'error',text:'Live Report is currently unavailable. Please try again.'}; }
+      setSendState(false); renderMessages(); persistConversation(conv);
+      persistSearchHistory({query:userText,conversationId:conv.id,source:'live-error',fallback:false,topic:null,score:null,answerPreview:null});
+      console.error('Personal AI Live Report error:',err);
+      return;
+    }
+  }
+
+  function recordSearchHistory(result){
+    persistSearchHistory({
+      query: userText,
+      conversationId: conv.id,
+      source: result.source || null,
+      fallback: Boolean(result.fallback),
+      topic: result.topic ?? null,
+      score: result.score ?? null,
+      answerPreview: (result.answer || '').slice(0, 200)
+    });
+  }
+
+  try{
+    const API_URL =
+      window.PERSONAL_AI_API_URL ||
+      'https://personal-ai-v2-lddx.onrender.com';
+
+    // Recent same-conversation context, so Gemini can follow up correctly —
+    // the backend trims this further itself (last 12 turns); this just avoids
+    // sending the entire lifetime conversation on every request.
+    const history = conv.messages
+      .filter(m => (m.role === 'user' || m.role === 'ai') && typeof m.text === 'string' && m.text)
+      .slice(-13, -1)
+      .map(m => ({ role: m.role, text: m.text }));
+
+    const headers = await authHeaders({'Content-Type':'application/json'});
+    const response = await fetch(`${API_URL}/api/chat`, {
+      method:'POST',
+      headers,
+      body: JSON.stringify({
+        message: userText,
+        mode: state.aiMode,
+        conversation_id: conv.id,
+        history
+      }),
+      signal: controller.signal
+    });
+
+    if(!response.ok){
+      throw new Error(`API error: ${response.status}`);
+    }
+
+    const contentType = response.headers.get('content-type') || '';
+
+    // ---- Plain JSON response: explicit Local mode, and Auto mode's fast
+    // confident-local-answer path both respond this way (api/main.py returns
+    // a plain dict, not a StreamingResponse, for these two cases). ----
+    if(!contentType.includes('text/event-stream')){
+      const data = await response.json();
+      if(token !== state.genToken) return;
+
+      const idx = conv.messages.findIndex(m => m.role === 'typing');
+      if(idx === -1) return;
+
+      conv.messages[idx] = {
+        role:'ai',
+        text: data.answer || 'No answer received.',
+        source: data.source || 'local',
+        fallback: Boolean(data.fallback),
+        time: data.source === 'gemini' ? 'Gemini' : 'Local',
+        timestamp: Date.now(),
+        searchInfo: {
+          topic: data.topic ?? null,
+          score: data.score ?? null,
+          source: data.source || null,
+          fallback: Boolean(data.fallback),
+          evidence: Array.isArray(data.evidence) ? data.evidence : []
+        }
+      };
+
+      setSendState(false);
+      renderMessages();
+      persistConversation(conv);
+      recordSearchHistory(data);
+      return;
+    }
+
+    // ---- Server-Sent Events response: Gemini-only mode, and Auto mode
+    // falling back to Gemini, both stream real-time via StreamingResponse.
+    // One AI bubble is created on "meta" and grows in place as "chunk"
+    // events arrive — never a new bubble per chunk. ----
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let streamedText = '';
+    let meta = { source: state.aiMode === 'gemini' ? 'gemini' : 'local', fallback: false };
+    let bubbleIdx = conv.messages.findIndex(m => m.role === 'typing');
+
+    function parseSseBlock(block){
+      let event = 'message';
+      let dataLine = '';
+      for(const line of block.split('\n')){
+        if(line.startsWith('event:')) event = line.slice(6).trim();
+        else if(line.startsWith('data:')) dataLine += line.slice(5).trim();
+      }
+      if(!dataLine) return null;
+      try{ return { event, payload: JSON.parse(dataLine) }; }
+      catch(e){ return null; }
+    }
+
+    while(true){
+      const { done, value } = await reader.read();
+
+      if(token !== state.genToken){
+        try{ await reader.cancel(); }catch(e){}
+        return;
+      }
+      if(done) break;
+
+      buffer += decoder.decode(value, { stream:true });
+      let sepIndex;
+      while((sepIndex = buffer.indexOf('\n\n')) !== -1){
+        const rawBlock = buffer.slice(0, sepIndex);
+        buffer = buffer.slice(sepIndex + 2);
+        const parsed = parseSseBlock(rawBlock);
+        if(!parsed) continue;
+
+        if(parsed.event === 'meta'){
+          // Keep the typing placeholder until actual answer text arrives.
+          // Never render an AI bubble with an empty string.
+          meta = parsed.payload || meta;
+          if(bubbleIdx === -1) bubbleIdx = conv.messages.findIndex(m=>m.role==='typing');
+
+        } else if(parsed.event === 'chunk'){
+          const chunk = String(parsed.payload?.text || '');
+          if(chunk) streamedText += chunk;
+          if(bubbleIdx !== -1 && streamedText.trim()){
+            conv.messages[bubbleIdx] = {
+              role:'ai',
+              text:streamedText,
+              source:meta.source || 'gemini',
+              fallback:Boolean(meta.fallback),
+              time:(meta.source || 'gemini') === 'gemini' ? 'Gemini' : 'Local',
+              timestamp:Date.now()
+            };
+            renderMessages();
+          }
+
+        } else if(parsed.event === 'done'){
+          const data = parsed.payload || {};
+          const finalSource = data.source || meta.source || 'gemini';
+          const finalTopic = data.topic ?? data.local_topic ?? null;
+          const finalScore = data.score ?? data.local_score ?? null;
+          const finalFallback = Boolean(data.fallback ?? meta.fallback);
+          const finalAnswer = String(data.answer || streamedText || '').trim() || '⚠️ The AI returned an empty response. Please try again.';
+
+          if(bubbleIdx !== -1){
+            conv.messages[bubbleIdx] = {
+              role:'ai',
+              text: finalAnswer,
+              source: finalSource,
+              fallback: finalFallback,
+              time: finalSource === 'gemini' ? 'Gemini' : 'Local',
+              timestamp: Date.now(),
+              searchInfo: {
+                topic: finalTopic,
+                score: finalScore,
+                source: finalSource,
+                fallback: finalFallback,
+                evidence: Array.isArray(data.evidence) ? data.evidence : []
+              }
+            };
+          }
+
+          setSendState(false);
+          renderMessages();
+          persistConversation(conv);
+          recordSearchHistory({ source: finalSource, fallback: finalFallback, topic: finalTopic, score: finalScore, answer: finalAnswer });
+          return;
+
+        } else if(parsed.event === 'error'){
+          const data = parsed.payload || {};
+          if(bubbleIdx !== -1){
+            conv.messages[bubbleIdx] = {
+              role:'ai',
+              text: `⚠️ ${data.message || 'Online information is currently unavailable.'}`,
+              source: data.source || 'gemini',
+              time:'Error',
+              timestamp: Date.now()
+            };
+          }
+          setSendState(false);
+          renderMessages();
+          persistConversation(conv);
+          recordSearchHistory({ source:'error', fallback:false, topic:null, score:null, answer:'' });
+          return;
+        }
+      }
+    }
+
+    // Some proxies terminate an SSE stream without a final blank line. Parse the
+    // remaining buffered block once before deciding that the stream was empty.
+    if(buffer.trim()){
+      const parsed = parseSseBlock(buffer.replace(/\r/g,''));
+      if(parsed?.event === 'chunk') streamedText += String(parsed.payload?.text || '');
+      else if(parsed?.event === 'done'){
+        const data=parsed.payload||{};
+        const finalAnswer=String(data.answer||streamedText||'').trim() || '⚠️ The AI returned an empty response. Please try again.';
+        if(bubbleIdx!==-1) conv.messages[bubbleIdx]={role:'ai',text:finalAnswer,source:data.source||meta.source||'gemini',fallback:Boolean(data.fallback??meta.fallback),time:(data.source||meta.source||'gemini')==='gemini'?'Gemini':'Local',timestamp:Date.now(),searchInfo:{topic:data.topic??data.local_topic??null,score:data.score??data.local_score??null,source:data.source||meta.source||'gemini',fallback:Boolean(data.fallback??meta.fallback),evidence:Array.isArray(data.evidence)?data.evidence:[]}};
+        setSendState(false); renderMessages(); persistConversation(conv); recordSearchHistory({source:data.source||meta.source||'gemini',fallback:Boolean(data.fallback??meta.fallback),topic:data.topic??data.local_topic??null,score:data.score??data.local_score??null,answer:finalAnswer}); return;
+      }
+    }
+
+    // Stream ended without an explicit "done"/"error" event (e.g. connection
+    // dropped mid-stream). Keep whatever text actually arrived rather than
+    // showing nothing, or fall back to the standard connection-error message.
+    if(token === state.genToken && bubbleIdx !== -1){
+      if(streamedText){
+        conv.messages[bubbleIdx].text = streamedText;
+      } else {
+        conv.messages[bubbleIdx] = {
+          role:'ai',
+          text:`⚠️ I couldn't reach the Personal AI backend at ${API_URL}.\n\nCheck the Render deployment status and logs, then retry. If the service is starting, wait a minute and try again.`,
+          source:'local',
+          time:'Error',
+          timestamp: Date.now()
+        };
+      }
+      setSendState(false);
+      renderMessages();
+      persistConversation(conv);
+    }
+
+  }catch(err){
+
+    if(token !== state.genToken) return;
+    if(err && err.name === 'AbortError') return; // user-initiated Stop — stopGeneration() already handled the UI
+
+    const idx = conv.messages.findIndex(
+      m => m.role === 'typing'
+    );
+
+    if(idx !== -1){
+      conv.messages[idx] = {
+        role:'ai',
+        text:`⚠️ I couldn't connect to the Personal AI backend.
+
+Please make sure the API server is running.`,
+        source:'local',
+        time:'Error',
+        timestamp: Date.now()
+      };
+    }
+
+    setSendState(false);
+    renderMessages();
+    persistConversation(conv);
+    persistSearchHistory({
+      query: userText,
+      conversationId: conv.id,
+      source: 'error',
+      fallback: false,
+      topic: null,
+      score: null,
+      answerPreview: null
+    });
+
+    console.error('Personal AI API error:', err);
+  }
+}
+
+function geminiMock(q){
+  return `Here's a clear answer to "**${q}**":\n\nThis wasn't a strong match in your local knowledge base, so I routed it through Gemini. In a real deployment, this response would come from the rotating Gemini API keys on your Personal_AI_v2 backend, formatted and returned here.\n\n- Local-first, cloud-fallback keeps answers fast and private\n- Weak matches are rejected rather than guessed`;
+}
+
+function regenerate(i){
+  const conv = activeConv();
+  const userMsg = [...conv.messages.slice(0,i)].reverse().find(m=>m.role==='user');
+  if(!userMsg) return;
+  conv.messages.splice(i,1);
+  renderMessages();
+  persistConversation(conv);
+  generateReply(userMsg.text);
+}
+
+/* Typing indicator render override */
+const _origRenderMsg = renderMsg;
+renderMsg = function(m,i){
+  if(m.role==='typing'){
+    return `<div class="msg ai"><div class="avatar-sm"></div><div class="msg-body"><div class="bubble typing-row"><div class="core thinking source-${m.source==='gemini'?'gemini':'local'}"><div class="glow"></div><div class="ring"></div><div class="nucleus"></div></div><span class="tlabel">${m.label}</span></div></div></div>`;
+  }
+  return _origRenderMsg(m,i);
+};
+
+/* ============================================================
+   CONTEXT PANEL (desktop)
+============================================================ */
+// Sidebar "Files" shortcut — reuses the existing Documents & Context panel on desktop,
+// or opens the existing file picker directly on mobile (no context panel there).
+function openFilesShortcut(){
+  toggleSidebar(false);
+  if(window.innerWidth > 860){
+    const panel = document.getElementById('contextPanel');
+    if(!panel.classList.contains('open')) toggleContextPanel();
+  } else {
+    document.getElementById('fileInput')?.click();
+  }
+}
+function toggleContextPanel(){
+  const panel = document.getElementById('contextPanel');
+  const btn = document.getElementById('panelToggleBtn');
+  panel.classList.toggle('open');
+  btn.classList.toggle('active', panel.classList.contains('open'));
+  if(panel.classList.contains('open')) renderCtxPanel();
+}
+function renderCtxPanel(){
+  const body = document.getElementById('ctxBody');
+  if(!state.uploadedAll.length){
+    body.innerHTML = `<div class="ctx-empty">
+      <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M13 2v7h7"/></svg>
+      <div>No documents yet.<br>Drag & drop a file anywhere, or use the attach button.</div>
+    </div>`;
+    return;
+  }
+  body.innerHTML = state.uploadedAll.map(f=>`
+    <div class="ctx-file">
+      <div class="fico">${f.ext}</div>
+      <div style="min-width:0;">
+        <div class="fname">${f.name}</div>
+        <div class="fsub">${f.size} · in context</div>
+      </div>
+    </div>`).join('');
+}
+
+/* ============================================================
+   DRAG & DROP (desktop)
+============================================================ */
+let dragCounter = 0;
+window.addEventListener('dragenter', e=>{
+  if(window.innerWidth <= 860) return;
+  if(!document.getElementById('app').classList.contains('show')) return;
+  e.preventDefault(); dragCounter++;
+  document.getElementById('dropOverlay').classList.add('show');
+});
+window.addEventListener('dragover', e=> e.preventDefault());
+window.addEventListener('dragleave', e=>{
+  dragCounter = Math.max(0, dragCounter-1);
+  if(dragCounter===0) document.getElementById('dropOverlay').classList.remove('show');
+});
+window.addEventListener('drop', e=>{
+  e.preventDefault();
+  dragCounter = 0;
+  document.getElementById('dropOverlay').classList.remove('show');
+  if(window.innerWidth <= 860) return;
+  const file = e.dataTransfer.files && e.dataTransfer.files[0];
+  if(file){
+    const fakeEvent = { target: { files:[file], value:'' } };
+    handleFileUpload(fakeEvent);
+  }
+});
+
+/* ============================================================
+   MIC (mobile voice input — visual only)
+============================================================ */
+function toggleMic(){
+  const btn = document.getElementById('micBtn');
+  const recording = btn.classList.toggle('recording');
+  const input = document.getElementById('msgInput');
+  if(recording){
+    input.placeholder = 'Listening…';
+    state.micTimer = setTimeout(()=>{
+      btn.classList.remove('recording');
+      input.placeholder = 'Ask Personal AI anything...';
+    }, 2200);
+  } else {
+    clearTimeout(state.micTimer);
+    input.placeholder = 'Ask Personal AI anything...';
+  }
+}
+
+/* ============================================================
+   KEYBOARD SHORTCUTS (desktop)
+============================================================ */
+document.addEventListener('keydown', (e)=>{
+  const mod = e.metaKey || e.ctrlKey;
+  if(mod && e.key.toLowerCase()==='k'){ e.preventDefault(); newChat(); }
+  if(mod && e.key === '/'){ e.preventDefault(); toggleContextPanel(); }
+  if(e.key === 'Escape'){
+    toggleSettings(false);
+    if(window.innerWidth <= 860) toggleSidebar(false);
+    document.getElementById('dropOverlay').classList.remove('show');
+  }
+});
+
+/* init */
+renderConvList();
+renderCtxPanel();
+initComposer();
+renderModePill();
+syncAiModeSettingsSeg();
+</script>
+
+<!-- ============================================================
+     FIREBASE AUTHENTICATION — Google Sign-In for "Personal AI"
+     (project: personal-ai-7bf4f / app: Personal AI Web)
+     This block only handles auth. It does not touch chat, AI modes,
+     file upload, memory, theme, or any offline AI/backend logic above.
+============================================================ -->
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-app.js";
+  import {
+    getAuth, GoogleAuthProvider, signInWithPopup, signOut,
+    onAuthStateChanged, setPersistence, browserLocalPersistence
+  } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-auth.js";
+  import {
+    getFirestore, initializeFirestore, persistentLocalCache, persistentSingleTabManager,
+    collection, doc, getDoc, getDocs, setDoc, addDoc, deleteDoc,
+    serverTimestamp, writeBatch
+  } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore.js";
+
+  // Public client config for the "Personal AI Web" app.
+  // This is safe to expose in frontend code — it is NOT a secret key.
+  const firebaseConfig = {
+    apiKey: "AIzaSyAbIt4zz6gnEgPpMcfEVDbkLNMsOxhaZ50",
+    authDomain: "personal-ai-7bf4f.firebaseapp.com",
+    projectId: "personal-ai-7bf4f",
+    storageBucket: "personal-ai-7bf4f.firebasestorage.app",
+    messagingSenderId: "125823454933",
+    appId: "1:125823454933:web:a7ae66c8a775f1e7be5c5c",
+    measurementId: "G-P6EQ5WPTZ6"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const auth = getAuth(app);
+  const provider = new GoogleAuthProvider();
+  // A fire-and-forget write with no local durability can be silently abandoned if the
+  // page refreshes before the network round-trip to Firestore completes — a very real
+  // window right after sending a message. persistentLocalCache queues writes to
+  // IndexedDB as part of the SDK call itself, so they survive an immediate refresh and
+  // sync automatically once the app reloads. Falls back to the plain in-memory client
+  // if the browser doesn't support it (e.g. private/incognito mode in some browsers) —
+  // the app still works, it just loses this extra durability margin.
+  let db;
+  try{
+    db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentSingleTabManager({}) }) });
+  }catch(err){
+    console.error('Personal AI: offline persistence unavailable, falling back to standard Firestore client', err);
+    db = getFirestore(app);
+  }
+
+  // Keep the user signed in across reloads/tabs (Firebase's own managed storage — not manual localStorage).
+  setPersistence(auth, browserLocalPersistence).catch(()=>{ /* falls back to default persistence */ });
+
+  function initialOf(user){
+    const src = (user.displayName || user.email || 'A').trim();
+    return src.charAt(0).toUpperCase();
+  }
+  function setAvatarEl(el, photoURL, initial){
+    if(!el) return;
+    if(photoURL){
+      el.style.backgroundImage = `url("${photoURL}")`;
+      el.style.backgroundSize = 'cover';
+      el.style.backgroundPosition = 'center';
+      el.textContent = '';
+    } else {
+      el.style.backgroundImage = '';
+      el.textContent = initial;
+    }
+  }
+  function renderUserProfile(user){
+    const name = user.displayName || 'Personal AI User';
+    const email = user.email || '';
+    const initial = initialOf(user);
+
+    setAvatarEl(document.getElementById('userAvatar'), user.photoURL, initial);
+    const un = document.getElementById('userName'); if(un) un.textContent = name;
+    const ue = document.getElementById('userEmail'); if(ue) ue.textContent = email;
+
+    setAvatarEl(document.getElementById('settingsAvatar'), user.photoURL, initial);
+    const sn = document.getElementById('settingsUserName'); if(sn) sn.textContent = name;
+    const se = document.getElementById('settingsUserEmail'); if(se) se.textContent = email;
+  }
+
+  // Never surface raw Firebase error codes/messages to the user.
+  function friendlyAuthError(err){
+    const code = (err && err.code) || '';
+    if(code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') return null; // user just closed it
+    if(code === 'auth/popup-blocked') return 'Your browser blocked the sign-in popup. Please allow popups for this site and try again.';
+    if(code === 'auth/network-request-failed') return "Network issue — please check your connection and try again.";
+    if(code === 'auth/unauthorized-domain') return "This domain isn't authorized for sign-in yet.";
+    return "Couldn't sign you in. Please try again.";
+  }
+  function showLoginError(message){
+    if(!message) return;
+    let el = document.getElementById('loginError');
+    if(!el){
+      el = document.createElement('div');
+      el.id = 'loginError';
+      el.style.cssText = 'margin-top:14px;font-size:12.5px;color:#EF4444;';
+      document.querySelector('#login .login-card')?.appendChild(el);
+    }
+    el.textContent = message;
+  }
+  function clearLoginError(){
+    const el = document.getElementById('loginError');
+    if(el) el.textContent = '';
+  }
+
+  // Consumed by the existing signIn()/signOut() functions defined earlier in this file.
+  window.firebaseAuthBridge = {
+    signIn: () => signInWithPopup(auth, provider),
+    signOut: () => signOut(auth),
+    // Returns the current user's Firebase ID token, or null if not signed in.
+    // Used by the chat fetches to authenticate against the backend API.
+    getIdToken: async () => {
+      const u = auth.currentUser;
+      if(!u) return null;
+      try { return await u.getIdToken(); } catch(e){ return null; }
+    },
+    friendlyAuthError,
+    showLoginError,
+    clearLoginError
+  };
+
+  /* ============================================================
+     FIRESTORE — per-user conversation history
+     Structure: users/{uid}/conversations/{conversationId}
+     Each document holds the whole conversation (title, group, messages) so it
+     maps 1:1 onto the existing in-memory `state.conversations` entries with no
+     restructuring of the chat/render logic above.
+  ============================================================ */
+  function convsCol(uid){ return collection(db, 'users', uid, 'conversations'); }
+  function searchHistoryCol(uid){ return collection(db, 'users', uid, 'searchHistory'); }
+  function memoriesCol(uid){ return collection(db, 'users', uid, 'memories'); }
+  function userDocRef(uid){ return doc(db, 'users', uid); }
+
+  // "typing" is a transient UI-only placeholder (mid-response spinner) — never persisted.
+  function stripTransient(messages){
+    return (Array.isArray(messages) ? messages : []).filter(m => m.role !== 'typing');
+  }
+
+  // Per-conversation write queue: without this, two saves for the SAME conversation
+  // (e.g. the user-message save and the AI-reply save that follows moments later) are
+  // two independent network requests, and nothing guarantees they land at the server in
+  // the order they were requested. If the older one happened to complete last, it would
+  // silently overwrite the newer, more complete conversation with stale data. Chaining
+  // each save onto the previous one for the same conversation ID makes that structurally
+  // impossible — the write that was requested later is now also guaranteed to be applied
+  // later, regardless of individual network timing.
+  const convSaveQueue = {}; // conv.id -> tail promise of that conversation's write queue
+
+  async function saveConversation(uid, conv){
+    if(!uid || !conv) return false;
+    const convId = conv.id;
+    const payload = {
+      title: conv.title,
+      createdAt: conv.createdAt || Date.now(),
+      messages: stripTransient(conv.messages),
+      updatedAt: serverTimestamp()
+    };
+    const prior = convSaveQueue[convId] || Promise.resolve();
+    const task = prior.then(() =>
+      setDoc(doc(convsCol(uid), convId), payload, { merge: true })
+        .then(() => true)
+        .catch(err => {
+          console.error('Personal AI: failed to save conversation', err);
+          return false;
+        })
+    );
+    convSaveQueue[convId] = task;
+    return task;
+  }
+
+  async function setLastActive(uid, conversationId){
+    if(!uid) return false;
+    try{
+      await setDoc(userDocRef(uid), { lastActiveConversationId: conversationId }, { merge: true });
+      return true;
+    }catch(err){
+      console.error('Personal AI: failed to save last-active conversation', err);
+      return false;
+    }
+  }
+
+  async function loadConversations(uid){
+    // Deliberately NOT using orderBy('updatedAt') here — Firestore's orderBy silently
+    // excludes any document missing that exact field, which is how older conversations
+    // (written by an earlier schema version) could vanish from the sidebar while still
+    // existing in Firestore. Read the whole collection, sort client-side instead.
+    const snap = await getDocs(convsCol(uid));
+    const list = [];
+    snap.forEach(d=>{
+      const data = d.data();
+      const updatedMillis = data.updatedAt && typeof data.updatedAt.toMillis === 'function' ? data.updatedAt.toMillis() : null;
+      const createdAt = data.createdAt || updatedMillis || Date.now();
+      list.push({
+        id: d.id,
+        title: data.title || 'Untitled',
+        createdAt,
+        _sortKey: updatedMillis || createdAt,
+        messages: Array.isArray(data.messages) ? data.messages : []
+      });
+    });
+    list.sort((a,b) => b._sortKey - a._sortKey);
+    list.forEach(c => { delete c._sortKey; });
+    console.log(`Personal AI: loaded ${list.length} conversation(s) from Firestore for this account.`);
+    return list;
+  }
+
+  async function loadLastActive(uid){
+    try{
+      const snap = await getDoc(userDocRef(uid));
+      return snap.exists() ? (snap.data().lastActiveConversationId || null) : null;
+    }catch(err){
+      return null;
+    }
+  }
+
+  // First-ever login for this account: no demo content, no seeded identity — just one
+  // empty conversation so the user lands somewhere usable. Any later login returns
+  // exactly what that user has actually saved, and nothing else.
+  async function ensureAtLeastOneConversation(uid){
+    const existing = await loadConversations(uid);
+    if(existing.length) return existing;
+    const ref = doc(convsCol(uid)); // Firestore auto-generated ID
+    const createdAt = Date.now();
+    const fresh = { id: ref.id, title: 'New Chat', createdAt, messages: [] };
+    await setDoc(ref, {
+      title: fresh.title,
+      createdAt,
+      messages: [],
+      updatedAt: serverTimestamp()
+    });
+    return [fresh];
+  }
+
+  /* ============================================================
+     SEARCH HISTORY — users/{uid}/searchHistory/{searchId}
+     Recorded once per question, using only whatever fields the existing
+     /api/chat response actually returns (see saveSearchHistoryEntry callers
+     in the classic script). Nothing here is invented — fields the backend
+     doesn't provide are stored as null rather than fabricated.
+  ============================================================ */
+  async function saveSearchHistoryEntry(uid, entry){
+    if(!uid || !entry) return;
+    try{
+      await addDoc(searchHistoryCol(uid), {
+        query: entry.query || '',
+        conversationId: entry.conversationId || null,
+        source: entry.source || null,
+        fallback: Boolean(entry.fallback),
+        topic: entry.topic ?? null,
+        score: entry.score ?? null,
+        answerPreview: entry.answerPreview || null,
+        timestamp: serverTimestamp()
+      });
+    }catch(err){
+      console.error('Personal AI: failed to save search history entry', err);
+    }
+  }
+
+  /* ============================================================
+     MEMORIES — users/{uid}/memories/{memoryId}
+  ============================================================ */
+  async function loadMemories(uid){
+    try{
+      // Same reasoning as loadConversations — avoid orderBy silently excluding any
+      // document missing the exact field, sort client-side instead.
+      const snap = await getDocs(memoriesCol(uid));
+      const list = [];
+      snap.forEach(d=>{
+        const data = d.data();
+        const createdAt = data.createdAt && typeof data.createdAt.toMillis === 'function' ? data.createdAt.toMillis() : (data.createdAt || Date.now());
+        list.push({ id: d.id, text: data.text || '', createdAt });
+      });
+      list.sort((a,b) => b.createdAt - a.createdAt);
+      return list;
+    }catch(err){
+      console.error('Personal AI: failed to load memories', err);
+      return [];
+    }
+  }
+  async function addMemory(uid, text){
+    if(!uid || !text) return null;
+    try{
+      const ref = await addDoc(memoriesCol(uid), { text, createdAt: serverTimestamp() });
+      return ref.id;
+    }catch(err){
+      console.error('Personal AI: failed to save memory', err);
+      return null;
+    }
+  }
+  async function deleteMemory(uid, memoryId){
+    if(!uid || !memoryId) return;
+    try{ await deleteDoc(doc(memoriesCol(uid), memoryId)); }
+    catch(err){ console.error('Personal AI: failed to delete memory', err); }
+  }
+  async function clearAllMemories(uid){
+    if(!uid) return;
+    try{
+      const snap = await getDocs(memoriesCol(uid));
+      const batch = writeBatch(db);
+      snap.forEach(d=> batch.delete(d.ref));
+      await batch.commit();
+    }catch(err){
+      console.error('Personal AI: failed to clear memories', err);
+    }
+  }
+  async function loadMemoryEnabled(uid){
+    try{
+      const snap = await getDoc(userDocRef(uid));
+      return snap.exists() && typeof snap.data().memoryEnabled === 'boolean' ? snap.data().memoryEnabled : true;
+    }catch(err){
+      return true;
+    }
+  }
+  async function setMemoryEnabled(uid, enabled){
+    if(!uid) return;
+    try{ await setDoc(userDocRef(uid), { memoryEnabled: Boolean(enabled) }, { merge: true }); }
+    catch(err){ console.error('Personal AI: failed to save memory setting', err); }
+  }
+
+  // Consumed by the classic script above.
+  window.conversationStore = { saveConversation, setLastActive, loadConversations, loadLastActive, ensureAtLeastOneConversation };
+  window.searchHistoryStore = { saveSearchHistoryEntry };
+  window.memoryStore = { loadMemories, addMemory, deleteMemory, clearAllMemories, loadMemoryEnabled, setMemoryEnabled };
+
+  function clearUserProfileUI(){
+    const avatarSidebar = document.getElementById('userAvatar');
+    const avatarSettings = document.getElementById('settingsAvatar');
+    [avatarSidebar, avatarSettings].forEach(el=>{ if(el){ el.style.backgroundImage=''; el.textContent=''; } });
+    const nameSidebar = document.getElementById('userName'); if(nameSidebar) nameSidebar.textContent = '';
+    const emailSidebar = document.getElementById('userEmail'); if(emailSidebar) emailSidebar.textContent = '';
+    const nameSettings = document.getElementById('settingsUserName'); if(nameSettings) nameSettings.textContent = '';
+    const emailSettings = document.getElementById('settingsUserEmail'); if(emailSettings) emailSettings.textContent = '';
+  }
+
+  // Single source of truth for which screen is visible — fires on load (restoring a
+  // persisted session) and on every future sign-in/sign-out. Nothing in this file shows
+  // #app, a name, an avatar, or any conversation until THIS callback has fired with a
+  // real Firebase user — there is no hardcoded identity left anywhere to fall back to.
+  //
+  // onAuthStateChanged can legitimately fire more than once per session (Firebase may
+  // deliver an initial cached-session callback, then fire again after token
+  // validation/refresh). Without a guard, two overlapping firings each start their own
+  // Firestore read, and whichever one happens to resolve last wins — even if it read an
+  // earlier, less-complete snapshot. authGeneration + conversationsLoadState close that
+  // race: only the most recent firing's result is ever applied, and a second load for
+  // the same UID is never started while one is already in flight.
+  let authGeneration = 0;
+  let conversationsLoadState = null; // null | 'loading:<uid>' | '<uid>' (fully loaded)
+
+  function showConversationLoadError(){
+    const list = document.getElementById('convList');
+    if(list){
+      list.innerHTML = `<div style="padding:20px 10px;color:#EF4444;font-size:12.5px;">Couldn't load your saved conversations. Your data is safe — this device just couldn't reach Firestore. Refresh to try again.</div>`;
+    }
+  }
+
+  onAuthStateChanged(auth, (user)=>{
+    const myGeneration = ++authGeneration;
+    if(user){
+      state.currentUid = user.uid;
+      renderUserProfile(user); // always the live, currently-authenticated user — never a cached/previous one
+      document.getElementById('login')?.classList.remove('show');
+      document.getElementById('app')?.classList.add('show');
+
+      if(conversationsLoadState === user.uid || conversationsLoadState === 'loading:' + user.uid){
+        // Already loaded (or currently loading) this account's conversations this
+        // session — a repeat onAuthStateChanged firing for the same user should not
+        // start a second concurrent read/write cycle.
+        if(typeof refreshMemoriesFromStore === 'function') refreshMemoriesFromStore();
+        return;
+      }
+      conversationsLoadState = 'loading:' + user.uid;
+
+      ensureAtLeastOneConversation(user.uid)
+        .then(convs=>{
+          if(myGeneration !== authGeneration) return; // superseded by a newer auth event
+          state.conversations = convs;
+          conversationsLoadState = user.uid;
+          return loadLastActive(user.uid);
+        })
+        .then(lastId=>{
+          if(myGeneration !== authGeneration) return;
+          const validLast = lastId && state.conversations.some(c=>c.id===lastId);
+          const targetId = validLast ? lastId : (state.conversations[0] && state.conversations[0].id);
+          if(targetId && typeof switchConversation === 'function'){
+            switchConversation(targetId);
+          } else if(typeof renderConvList === 'function'){
+            renderConvList();
+          }
+        })
+        .catch(err=>{
+          if(myGeneration !== authGeneration) return;
+          // A read failure must never be treated as "zero conversations" — that would
+          // let ensureAtLeastOneConversation create a fresh empty chat next time and
+          // look like data loss. Leave state.conversations untouched and surface the
+          // error clearly instead.
+          conversationsLoadState = null; // allow a retry on next refresh/re-render
+          console.error('Personal AI: failed to load conversation history from Firestore — existing data was NOT modified.', err);
+          showConversationLoadError();
+        });
+
+      if(typeof refreshMemoriesFromStore === 'function') refreshMemoriesFromStore();
+
+    } else {
+      // Fully clear this browser's in-memory profile, conversation, and memory state
+      // immediately — before the login screen is even shown — so a different account
+      // signing in afterwards on this device never sees any trace of the previous one.
+      state.currentUid = null;
+      state.conversations = [];
+      state.activeId = null;
+      state.memories = [];
+      state.memoryEnabled = true;
+      conversationsLoadState = null; // next sign-in (same or different account) must reload fresh
+      clearUserProfileUI();
+      if(typeof renderConvList === 'function') renderConvList();
+      if(typeof renderMemories === 'function') renderMemories();
+
+      document.getElementById('app')?.classList.remove('show');
+      document.getElementById('login')?.classList.add('show');
+      if(typeof toggleSettings === 'function') toggleSettings(false);
+    }
+  });
+</script>
+</body>
+</html>
