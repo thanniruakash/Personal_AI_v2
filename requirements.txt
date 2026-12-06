@@ -3,5 +3,5 @@ numpy
 nltk
 fastapi
 uvicorn
-google-genai
+google-genai==3.7.0
 firebase-admin
