@@ -91,6 +91,52 @@ gemini_clients = build_gemini_clients()
 
 
 # ------------------------------------------------------------
+# Powerful mode (FreeLLMAPI gateway) configuration
+# ------------------------------------------------------------
+# FreeLLMAPI is a local OpenAI-compatible gateway. Its API key is never
+# hardcoded: it is resolved at request time from an environment variable or
+# from OpenCode's local auth store (read-only). The key value is never
+# printed, logged, or written anywhere.
+DEFAULT_OPENCODE_AUTH_FILE = "C:/Users/AKASH/.local/share/opencode/auth.json"
+
+
+def _read_open_code_auth_key():
+    """Read freellmapi.key from OpenCode's local auth store (read-only).
+
+    Returns the key string, or None when unavailable. The value is never
+    logged or printed anywhere.
+    """
+    path = Path(os.environ.get("OPENCODE_AUTH_FILE", DEFAULT_OPENCODE_AUTH_FILE)).expanduser()
+    if not path.is_file():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return None
+    key = (data.get("freellmapi") or {}).get("key")
+    return key if isinstance(key, str) and key.strip() else None
+
+
+def get_freellm_config():
+    """Resolve FreeLLMAPI gateway settings for a request.
+
+    Priority: FREELLMAPI_API_KEY env var -> OpenCode local auth store ->
+    disabled (None) when no key is available. Other parameters are
+    overridable via env vars for remote (Render) deployments.
+    """
+    env_key = os.environ.get("FREELLMAPI_API_KEY", "").strip()
+    key = env_key or _read_open_code_auth_key()
+    if not key:
+        return None
+    return {
+        "key": key,
+        "base_url": os.environ.get("FREELLMAPI_BASE_URL", "http://127.0.0.1:31415/v1").rstrip("/"),
+        "model": os.environ.get("FREELLMAPI_MODEL", "auto"),
+        "timeout": int(os.environ.get("FREELLMAPI_TIMEOUT", "60") or 60),
+    }
+
+
+# ------------------------------------------------------------
 # Request models
 # ------------------------------------------------------------
 class HistoryMessage(BaseModel):
@@ -329,6 +375,81 @@ def gemini_stream(message, history, local_context=None):
     return
 
 
+def freellm_stream(message, history):
+    """Yield text chunks from the FreeLLMAPI gateway as the provider streams.
+
+    Mirrors gemini_stream()'s contract: each provider chunk is yielded the
+    moment it arrives (nothing is buffered before sending). The caller joins
+    the chunks and normalizes the full answer for the final `done` event,
+    because LaTeX commands can split across chunk boundaries.
+
+    Uses the Python standard library only (urllib) against the gateway's
+    OpenAI-compatible ``/chat/completions`` endpoint with ``stream: true``.
+    The API key is sent only in the request ``Authorization`` header and is
+    never logged, printed, or placed in a yielded chunk.
+
+    Failure semantics (so callers can fall back to Gemini):
+      * No key configured (e.g. on Render) -> yields nothing (empty).
+      * Connection refused / DNS / timeout / 401 / any non-2xx -> raises a
+        network/HTTP error before the first chunk.
+      * Mid-stream failure -> raises after partial chunks. The caller decides
+        whether to keep the partial answer or fall back.
+    """
+    cfg = get_freellm_config()
+    if cfg is None:
+        # Gateway not configured: emit nothing so the caller can fall back.
+        return
+
+    messages = [{"role": "system", "content": SYSTEM_INSTRUCTION}]
+    for item in history[-12:]:
+        text = (getattr(item, "text", "") or "").strip()
+        if not text:
+            continue
+        role = "user" if getattr(item, "role", "user") == "user" else "assistant"
+        messages.append({"role": role, "content": text})
+    messages.append({"role": "user", "content": message})
+
+    body = json.dumps({
+        "model": cfg["model"],
+        "messages": messages,
+        "stream": True,
+    }).encode("utf-8")
+    request = urllib.request.Request(
+        cfg["base_url"] + "/chat/completions",
+        data=body,
+        headers={
+            "Content-Type": "application/json",
+            "Accept": "text/event-stream",
+            "Authorization": "Bearer " + cfg["key"],
+        },
+        method="POST",
+    )
+
+    response = urllib.request.urlopen(request, timeout=cfg["timeout"])
+    try:
+        for raw_line in response:
+            line = raw_line.decode("utf-8", "replace").strip()
+            if not line or not line.startswith("data:"):
+                continue
+            payload = line[len("data:"):].strip()
+            if not payload or payload == "[DONE]":
+                continue
+            try:
+                obj = json.loads(payload)
+            except ValueError:
+                continue
+            for choice in obj.get("choices") or []:
+                if not isinstance(choice, dict):
+                    continue
+                delta = (choice.get("delta") or {}).get("content")
+                if delta:
+                    yield delta
+    finally:
+        close = getattr(response, "close", None)
+        if callable(close):
+            close()
+
+
 def sse(event, payload):
     return f"event: {event}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n"
 
@@ -513,6 +634,7 @@ def health():
         "gemini_clients": len(gemini_clients),
         "gemini_model": GEMINI_MODEL,
         "streaming": bool(gemini_clients),
+        "freellmapi_configured": bool(get_freellm_config()),
     }
 
 
@@ -641,6 +763,96 @@ def chat(request: ChatRequest, uid: str = Depends(get_current_user)):
 
         return StreamingResponse(
             stream_gemini_only(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
+
+    # --------------------------------------------------------
+    # Powerful mode — FreeLLMAPI gateway, Gemini fallback
+    # --------------------------------------------------------
+    # Same SSE contract as the other streaming paths: meta -> status ->
+    # chunk* -> done/error, so the frontend needs no protocol changes.
+    if mode == "powerful":
+        def stream_powerful():
+            yield sse("meta", {
+                "source": "powerful",
+                "fallback": False,
+                "conversation_id": request.conversation_id,
+            })
+
+            answer_parts = []
+            gateway_ok = True
+            try:
+                yield sse("status", {
+                    "phase": "powerful-streaming",
+                    "message": "Streaming Powerful answer…",
+                })
+                for chunk in freellm_stream(message, history):
+                    answer_parts.append(chunk)
+                    yield sse("chunk", {"text": chunk})
+            except Exception:
+                # Gateway unavailable (not configured is handled by the empty
+                # stream; here: connection refused, 401, timeout, 5xx, or a
+                # mid-stream break). Keep any partial chunks already sent.
+                gateway_ok = False
+
+            raw = "".join(answer_parts).strip()
+
+            # A mid-stream failure after chunks already reached the client:
+            # deliver the partial answer instead of restarting via Gemini
+            # (rotating providers mid-answer would duplicate text).
+            if raw and not gateway_ok:
+                yield sse("done", {
+                    "answer": normalize_special_symbols(raw),
+                    "source": "powerful",
+                    "fallback": False,
+                    "partial": True,
+                    "conversation_id": request.conversation_id,
+                })
+                return
+
+            if raw:
+                yield sse("done", {
+                    "answer": normalize_special_symbols(raw),
+                    "source": "powerful",
+                    "fallback": False,
+                    "conversation_id": request.conversation_id,
+                })
+                return
+
+            # Nothing usable from the gateway: fall back transparently to
+            # Gemini (Render-safe: with no reachable gateway this is exactly
+            # what happens, so Powerful behaves like Gemini there).
+            yield sse("status", {
+                "phase": "gemini-fallback",
+                "message": "Powerful gateway unavailable — falling back to Gemini…",
+                "fallback": True,
+            })
+            gemini_parts = []
+            used_key = None
+            for chunk, key_name in gemini_stream(message, history):
+                used_key = key_name
+                gemini_parts.append(chunk)
+                yield sse("chunk", {"text": chunk})
+
+            gemini_raw = "".join(gemini_parts).strip()
+            if not gemini_raw:
+                yield sse("error", {
+                    "message": "Answer is currently unavailable.",
+                    "source": "gemini",
+                })
+                return
+
+            yield sse("done", {
+                "answer": normalize_special_symbols(gemini_raw),
+                "source": "gemini",
+                "fallback": True,
+                "gemini_key": used_key,
+                "conversation_id": request.conversation_id,
+            })
+
+        return StreamingResponse(
+            stream_powerful(),
             media_type="text/event-stream",
             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
         )

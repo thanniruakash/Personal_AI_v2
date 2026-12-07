@@ -114,6 +114,7 @@ input,textarea{font-family:inherit; color:inherit;}
 .core.thinking .glow{ animation:corePulseFast 1s ease-in-out infinite;}
 .core.source-gemini{ --core-a:var(--violet); --core-b:var(--cyan); }
 .core.source-local{ --core-a:var(--blue); --core-b:var(--cyan); }
+.core.source-powerful{ --core-a:var(--violet); --core-b:var(--blue); }
 
 @keyframes coreSpin{ to{ transform:rotate(360deg);} }
 @keyframes coreBreathe{ 0%,100%{ transform:scale(1);} 50%{ transform:scale(1.08);} }
@@ -265,6 +266,8 @@ input,textarea{font-family:inherit; color:inherit;}
 .source-pill.doc{ color:color-mix(in srgb, var(--cyan) 78%, var(--text)); border-color:color-mix(in srgb, var(--cyan) 35%, var(--border)); }
 .source-pill.auto{ color:color-mix(in srgb, var(--cyan) 72%, var(--text)); border-color:color-mix(in srgb, var(--cyan) 35%, var(--border)); }
 .source-pill.auto .dotpulse{ background:linear-gradient(135deg, var(--blue), var(--cyan), var(--violet)); box-shadow:0 0 6px var(--cyan); animation:blink 1.6s ease-in-out infinite; }
+.source-pill.powerful{ color:color-mix(in srgb, var(--violet) 88%, var(--text)); border-color:color-mix(in srgb, var(--violet) 48%, var(--border)); }
+.source-pill.powerful .dotpulse{ background:linear-gradient(135deg, var(--violet), var(--blue)); box-shadow:0 0 6px var(--violet); animation:blink 1.6s ease-in-out infinite; }
 .source-pill{ transition:color .3s var(--ease), border-color .3s var(--ease); }
 .source-pill .pill-chevron{ transition:transform .25s var(--ease); opacity:.65; margin-left:1px; }
 .source-pill[aria-expanded="true"] .pill-chevron{ transform:rotate(180deg); }
@@ -292,6 +295,7 @@ input,textarea{font-family:inherit; color:inherit;}
 .mo-icon.mo-auto{ background:linear-gradient(135deg, var(--blue), var(--cyan), var(--violet)); }
 .mo-icon.mo-local{ background:linear-gradient(135deg, var(--blue), var(--cyan)); }
 .mo-icon.mo-gemini{ background:linear-gradient(135deg, var(--violet), var(--cyan)); }
+.mo-icon.mo-powerful{ background:linear-gradient(135deg, var(--violet), var(--blue)); }
 .mo-text{ flex:1; min-width:0; display:flex; flex-direction:column; }
 .mo-title{ font-size:13.3px; font-weight:600; }
 .mo-sub{ font-size:11.3px; color:var(--text-faint); }
@@ -734,6 +738,7 @@ input,textarea{font-family:inherit; color:inherit;}
           <button data-m="auto" onclick="selectMode('auto')">⚡ Auto</button>
           <button data-m="local" onclick="selectMode('local')">🧠 Local</button>
           <button data-m="gemini" onclick="selectMode('gemini')">✨ Gemini</button>
+          <button data-m="powerful" onclick="selectMode('powerful')">💪 Powerful</button>
         </div>
       </div>
       <div class="set-group">
@@ -814,7 +819,7 @@ const state = {
   generating: false,
   genToken: 0,
   genTimers: [],
-  aiMode: 'auto', // 'auto' | 'local' | 'gemini' — persists for the session only, resets on reload
+  aiMode: 'auto', // 'auto' | 'local' | 'gemini' | 'powerful' — persists for the session only, resets on reload
   activeAbortController: null, // lets Stop actually cancel an in-progress SSE stream, not just ignore it
   attachedFiles: [],
   uploadedAll: [],
@@ -825,11 +830,13 @@ const state = {
 /* AI Source modes — controls routing only. Real backend routing must mirror this:
    auto -> Personal_AI_V2 local search, weak/no match -> Gemini API
    local -> Personal_AI_V2 only, Gemini must never be called
-   gemini -> Gemini API only, local knowledge must never be used */
+   gemini -> Gemini API only, local knowledge must never be used
+   powerful -> FreeLLMAPI gateway only, unavailable/401 -> Gemini fallback */
 const AI_MODES = {
-  auto:   { icon:'⚡', label:'Auto',            sub:'Local → Gemini fallback',   cls:'auto',   pillText:'Auto' },
-  local:  { icon:'🧠', label:'Local Knowledge', sub:'Offline Personal AI only',  cls:'local',  pillText:'Local Knowledge' },
-  gemini: { icon:'✨', label:'Gemini',          sub:'Gemini only',               cls:'gemini', pillText:'Gemini' },
+  auto:     { icon:'⚡', label:'Auto',            sub:'Local → Gemini fallback',        cls:'auto',     pillText:'Auto' },
+  local:    { icon:'🧠', label:'Local Knowledge', sub:'Offline Personal AI only',       cls:'local',    pillText:'Local Knowledge' },
+  gemini:   { icon:'✨', label:'Gemini',          sub:'Gemini only',                    cls:'gemini',   pillText:'Gemini' },
+  powerful: { icon:'💪', label:'Powerful',        sub:'FreeLLMAPI → Gemini fallback',   cls:'powerful', pillText:'Powerful' },
 };
 
 const LOCAL_KB = [
@@ -1408,9 +1415,12 @@ function readAloud(btn, id){
   window.speechSynthesis.speak(utter);
 }
 
+function timeLabel(source){ return source==='gemini' ? 'Gemini' : source==='powerful' ? 'Powerful' : 'Local'; }
+
 function sourceBadge(source, time, fallback){
   if(source==='local') return `<span class="msg-meta">🧠 Local Knowledge · ${time}</span>`;
   if(source==='gemini') return fallback ? `<span class="msg-meta">🌐 Gemini · Fallback</span>` : `<span class="msg-meta">🌐 Gemini</span>`;
+  if(source==='powerful') return fallback ? `<span class="msg-meta">💪 Powerful · Fallback</span>` : `<span class="msg-meta">💪 Powerful</span>`;
   if(source==='live') return `<span class="msg-meta">🌐 Live Report</span>`;
   if(source==='doc') return `<span class="msg-meta">📄 Uploaded Document · ${time}</span>`;
   return '';
@@ -1724,7 +1734,7 @@ async function generateReply(userText){
   conv.messages.push({
     role:'typing',
     label:'Thinking...',
-    source: state.aiMode === 'gemini' ? 'gemini' : 'local'
+    source: (state.aiMode === 'gemini' || state.aiMode === 'powerful') ? state.aiMode : 'local'
   });
 
   renderMessages();
@@ -1839,7 +1849,7 @@ async function generateReply(userText){
         text: data.answer || 'No answer received.',
         source: data.source || 'local',
         fallback: Boolean(data.fallback),
-        time: data.source === 'gemini' ? 'Gemini' : 'Local',
+        time: timeLabel(data.source),
         timestamp: Date.now(),
         searchInfo: {
           topic: data.topic ?? null,
@@ -1865,7 +1875,7 @@ async function generateReply(userText){
     const decoder = new TextDecoder();
     let buffer = '';
     let streamedText = '';
-    let meta = { source: state.aiMode === 'gemini' ? 'gemini' : 'local', fallback: false };
+    let meta = { source: (state.aiMode === 'gemini' || state.aiMode === 'powerful') ? state.aiMode : 'local', fallback: false };
     let bubbleIdx = conv.messages.findIndex(m => m.role === 'typing');
 
     // Configurable SSE idle timeout (default 120 s). If no server-sent block
@@ -1942,7 +1952,7 @@ async function generateReply(userText){
               text:streamedText,
               source:meta.source || 'gemini',
               fallback:Boolean(meta.fallback),
-              time:(meta.source || 'gemini') === 'gemini' ? 'Gemini' : 'Local',
+              time:timeLabel(meta.source || 'gemini'),
               timestamp:Date.now()
             };
             renderMessages();
@@ -1962,7 +1972,7 @@ async function generateReply(userText){
               text: finalAnswer,
               source: finalSource,
               fallback: finalFallback,
-              time: finalSource === 'gemini' ? 'Gemini' : 'Local',
+              time: timeLabel(finalSource),
               timestamp: Date.now(),
               searchInfo: {
                 topic: finalTopic,
@@ -2012,7 +2022,7 @@ async function generateReply(userText){
       else if(parsed?.event === 'done'){
         const data=parsed.payload||{};
         const finalAnswer=String(data.answer||streamedText||'').trim() || '⚠️ The AI returned an empty response. Please try again.';
-        if(bubbleIdx!==-1) conv.messages[bubbleIdx]={role:'ai',text:finalAnswer,source:data.source||meta.source||'gemini',fallback:Boolean(data.fallback??meta.fallback),time:(data.source||meta.source||'gemini')==='gemini'?'Gemini':'Local',timestamp:Date.now(),searchInfo:{topic:data.topic??data.local_topic??null,score:data.score??data.local_score??null,source:data.source||meta.source||'gemini',fallback:Boolean(data.fallback??meta.fallback),evidence:Array.isArray(data.evidence)?data.evidence:[]}};
+        if(bubbleIdx!==-1) conv.messages[bubbleIdx]={role:'ai',text:finalAnswer,source:data.source||meta.source||'gemini',fallback:Boolean(data.fallback??meta.fallback),time:timeLabel(data.source||meta.source||'gemini'),timestamp:Date.now(),searchInfo:{topic:data.topic??data.local_topic??null,score:data.score??data.local_score??null,source:data.source||meta.source||'gemini',fallback:Boolean(data.fallback??meta.fallback),evidence:Array.isArray(data.evidence)?data.evidence:[]}};
         setSendState(false); renderMessages(); persistConversation(conv); recordSearchHistory({source:data.source||meta.source||'gemini',fallback:Boolean(data.fallback??meta.fallback),topic:data.topic??data.local_topic??null,score:data.score??data.local_score??null,answer:finalAnswer}); return;
       }
     }
@@ -2095,7 +2105,7 @@ function regenerate(i){
 const _origRenderMsg = renderMsg;
 renderMsg = function(m,i){
   if(m.role==='typing'){
-    return `<div class="msg ai"><div class="avatar-sm"></div><div class="msg-body"><div class="bubble typing-row"><div class="core thinking source-${m.source==='gemini'?'gemini':'local'}"><div class="glow"></div><div class="ring"></div><div class="nucleus"></div></div><span class="tlabel">${m.label}</span></div></div></div>`;
+    return `<div class="msg ai"><div class="avatar-sm"></div><div class="msg-body"><div class="bubble typing-row"><div class="core thinking source-${m.source==='powerful'?'powerful':(m.source==='gemini'?'gemini':'local')}"><div class="glow"></div><div class="ring"></div><div class="nucleus"></div></div><span class="tlabel">${m.label}</span></div></div></div>`;
   }
   return _origRenderMsg(m,i);
 };
