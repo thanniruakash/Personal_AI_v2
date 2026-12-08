@@ -664,7 +664,103 @@ def chat(request: ChatRequest, uid: str = Depends(get_current_user)):
             "fallback": False,
         }
 
+    # --------------------------------------------------------
+    # Powerful mode — strictly isolated provider chain:
+    # FreeLLMAPI gateway -> Gemini fallback -> clear error.
+    # --------------------------------------------------------
+    # Dispatched BEFORE the clock/calculator intercepts and before the auto
+    # routing below, so Powerful can never consult local knowledge, the
+    # calculator, or be silently re-routed into Auto/Local. Same SSE
+    # contract as the other streaming paths: meta -> status -> chunk* ->
+    # done/error, so the frontend needs no protocol changes.
+    if mode == "powerful":
+        history = request.history[-12:]
+        def stream_powerful():
+            yield sse("meta", {
+                "source": "powerful",
+                "fallback": False,
+                "conversation_id": request.conversation_id,
+            })
+
+            answer_parts = []
+            gateway_ok = True
+            try:
+                yield sse("status", {
+                    "phase": "powerful-streaming",
+                    "message": "Streaming Powerful answer…",
+                })
+                for chunk in freellm_stream(message, history):
+                    answer_parts.append(chunk)
+                    yield sse("chunk", {"text": chunk})
+            except Exception:
+                # Gateway unavailable (not configured is handled by the empty
+                # stream; here: connection refused, 401, timeout, 5xx, or a
+                # mid-stream break). Keep any partial chunks already sent.
+                gateway_ok = False
+
+            raw = "".join(answer_parts).strip()
+
+            # A mid-stream failure after chunks already reached the client:
+            # deliver the partial answer instead of restarting via Gemini
+            # (rotating providers mid-answer would duplicate text).
+            if raw and not gateway_ok:
+                yield sse("done", {
+                    "answer": normalize_special_symbols(raw),
+                    "source": "powerful",
+                    "fallback": False,
+                    "partial": True,
+                    "conversation_id": request.conversation_id,
+                })
+                return
+
+            if raw:
+                yield sse("done", {
+                    "answer": normalize_special_symbols(raw),
+                    "source": "powerful",
+                    "fallback": False,
+                    "conversation_id": request.conversation_id,
+                })
+                return
+
+            # Nothing usable from the gateway: fall back transparently to
+            # Gemini (Render-safe: with no reachable gateway this is exactly
+            # what happens, so Powerful behaves like Gemini there).
+            yield sse("status", {
+                "phase": "gemini-fallback",
+                "message": "Powerful gateway unavailable — falling back to Gemini…",
+                "fallback": True,
+            })
+            gemini_parts = []
+            used_key = None
+            for chunk, key_name in gemini_stream(message, history):
+                used_key = key_name
+                gemini_parts.append(chunk)
+                yield sse("chunk", {"text": chunk})
+
+            gemini_raw = "".join(gemini_parts).strip()
+            if not gemini_raw:
+                yield sse("error", {
+                    "message": "The Powerful gateway is unavailable and Gemini could not produce an answer. Please try again.",
+                    "source": "gemini",
+                })
+                return
+
+            yield sse("done", {
+                "answer": normalize_special_symbols(gemini_raw),
+                "source": "gemini",
+                "fallback": True,
+                "gemini_key": used_key,
+                "conversation_id": request.conversation_id,
+            })
+
+        return StreamingResponse(
+            stream_powerful(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
+
     # Date/time questions must use the real server clock, not an LLM guess.
+    # Powerful is dispatched above, so its provider chain is never intercepted.
     if mode != "local":
         clock_answer = current_datetime_answer(message)
         if clock_answer:
@@ -689,8 +785,10 @@ def chat(request: ChatRequest, uid: str = Depends(get_current_user)):
                 "conversation_id": request.conversation_id,
             })
 
-    # Math is a deterministic first pass across ALL modes. This prevents
-    # calculator questions from entering fuzzy knowledge retrieval or Gemini.
+    # Math is a deterministic first pass across all remaining modes
+    # (Powerful is dispatched above and keeps its provider chain intact).
+    # This prevents calculator questions from entering fuzzy knowledge
+    # retrieval or Gemini.
     calculation = calculation_answer(message)
     if calculation is not None:
         return {
@@ -763,96 +861,6 @@ def chat(request: ChatRequest, uid: str = Depends(get_current_user)):
 
         return StreamingResponse(
             stream_gemini_only(),
-            media_type="text/event-stream",
-            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
-        )
-
-    # --------------------------------------------------------
-    # Powerful mode — FreeLLMAPI gateway, Gemini fallback
-    # --------------------------------------------------------
-    # Same SSE contract as the other streaming paths: meta -> status ->
-    # chunk* -> done/error, so the frontend needs no protocol changes.
-    if mode == "powerful":
-        def stream_powerful():
-            yield sse("meta", {
-                "source": "powerful",
-                "fallback": False,
-                "conversation_id": request.conversation_id,
-            })
-
-            answer_parts = []
-            gateway_ok = True
-            try:
-                yield sse("status", {
-                    "phase": "powerful-streaming",
-                    "message": "Streaming Powerful answer…",
-                })
-                for chunk in freellm_stream(message, history):
-                    answer_parts.append(chunk)
-                    yield sse("chunk", {"text": chunk})
-            except Exception:
-                # Gateway unavailable (not configured is handled by the empty
-                # stream; here: connection refused, 401, timeout, 5xx, or a
-                # mid-stream break). Keep any partial chunks already sent.
-                gateway_ok = False
-
-            raw = "".join(answer_parts).strip()
-
-            # A mid-stream failure after chunks already reached the client:
-            # deliver the partial answer instead of restarting via Gemini
-            # (rotating providers mid-answer would duplicate text).
-            if raw and not gateway_ok:
-                yield sse("done", {
-                    "answer": normalize_special_symbols(raw),
-                    "source": "powerful",
-                    "fallback": False,
-                    "partial": True,
-                    "conversation_id": request.conversation_id,
-                })
-                return
-
-            if raw:
-                yield sse("done", {
-                    "answer": normalize_special_symbols(raw),
-                    "source": "powerful",
-                    "fallback": False,
-                    "conversation_id": request.conversation_id,
-                })
-                return
-
-            # Nothing usable from the gateway: fall back transparently to
-            # Gemini (Render-safe: with no reachable gateway this is exactly
-            # what happens, so Powerful behaves like Gemini there).
-            yield sse("status", {
-                "phase": "gemini-fallback",
-                "message": "Powerful gateway unavailable — falling back to Gemini…",
-                "fallback": True,
-            })
-            gemini_parts = []
-            used_key = None
-            for chunk, key_name in gemini_stream(message, history):
-                used_key = key_name
-                gemini_parts.append(chunk)
-                yield sse("chunk", {"text": chunk})
-
-            gemini_raw = "".join(gemini_parts).strip()
-            if not gemini_raw:
-                yield sse("error", {
-                    "message": "Answer is currently unavailable.",
-                    "source": "gemini",
-                })
-                return
-
-            yield sse("done", {
-                "answer": normalize_special_symbols(gemini_raw),
-                "source": "gemini",
-                "fallback": True,
-                "gemini_key": used_key,
-                "conversation_id": request.conversation_id,
-            })
-
-        return StreamingResponse(
-            stream_powerful(),
             media_type="text/event-stream",
             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
         )

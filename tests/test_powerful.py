@@ -366,3 +366,149 @@ def test_config_none_when_no_key_available(monkeypatch, tmp_path):
     monkeypatch.delenv("FREELLMAPI_API_KEY", raising=False)
 
     assert main.get_freellm_config() is None
+
+
+# ------------------------------------------------------------
+# Provider isolation: Powerful must never consult local knowledge,
+# the calculator, or the auto routing — even for messages that the
+# clock/calculator intercepts would normally grab, and even when both
+# providers fail.
+# ------------------------------------------------------------
+def test_powerful_never_calls_local_calculator_or_auto():
+    """Regression: the production symptom was a strong local-knowledge match
+    ("Explain Python loops…") returned with source 'local' for a powerful
+    request. The powerful path must never reach local_answer(),
+    calculation_answer(), or the auto routing block (which starts at
+    local_answer and would otherwise stream via stream_auto)."""
+    main.gemini_clients = []
+    calls = {"local": 0, "calc": 0}
+
+    def local_spy(message):
+        calls["local"] += 1
+        raise AssertionError("local_answer() was called inside a powerful request")
+
+    def calc_spy(message):
+        calls["calc"] += 1
+        raise AssertionError("calculation_answer() was called inside a powerful request")
+
+    with patch("api.main.get_freellm_config", return_value=dict(_FAKE_CONFIG)), \
+         patch("urllib.request.urlopen",
+               return_value=_FakeGatewayResponse(_sse_lines(["loop answer"]))), \
+         patch("api.main.local_answer", local_spy), \
+         patch("api.main.calculation_answer", calc_spy):
+        events = _post_chat(
+            {"message": "Explain Python loops with an example.", "mode": "powerful"})
+
+    done = [e[1] for e in events if e[0] == "done"]
+    assert len(done) == 1
+    assert done[0]["source"] == "powerful"
+    assert done[0]["fallback"] is False
+    assert calls == {"local": 0, "calc": 0}
+    # No event in the stream may label a local answer as a Powerful response.
+    assert all(p.get("source") != "local" for _, p in events)
+
+
+def test_powerful_clock_like_message_is_not_intercepted_by_system_clock():
+    # Precondition: the message WOULD be intercepted by the server-clock
+    # path in any other mode.
+    assert main.current_datetime_answer("What time is it right now?") is not None
+
+    main.gemini_clients = []
+    with patch("api.main.get_freellm_config", return_value=dict(_FAKE_CONFIG)), \
+         patch("urllib.request.urlopen",
+               return_value=_FakeGatewayResponse(_sse_lines(["gateway time answer"]))):
+        r = client.post(
+            "/api/chat",
+            json={"message": "What time is it right now?", "mode": "powerful"},
+            headers={"Authorization": "Bearer alice.idtoken"})
+
+    assert r.status_code == 200
+    # A system-clock intercept would return plain JSON; powerful must stream.
+    assert "text/event-stream" in r.headers.get("content-type", "")
+    events = _sse_events(r)
+    assert events[0][0] == "meta" and events[0][1]["source"] == "powerful"
+    done = [e[1] for e in events if e[0] == "done"]
+    assert len(done) == 1
+    assert done[0]["source"] == "powerful"
+    assert "system_clock" not in r.text
+
+
+def test_powerful_calculator_message_is_not_intercepted_by_calculator():
+    # Precondition: the message WOULD be intercepted by the calculator
+    # path in any other mode.
+    assert main.calculator.ask("2 + 2") is not None
+
+    main.gemini_clients = []
+    with patch("api.main.get_freellm_config", return_value=dict(_FAKE_CONFIG)), \
+         patch("urllib.request.urlopen",
+               return_value=_FakeGatewayResponse(_sse_lines(["gateway says 4"]))):
+        r = client.post(
+            "/api/chat",
+            json={"message": "2 + 2", "mode": "powerful"},
+            headers={"Authorization": "Bearer alice.idtoken"})
+
+    assert r.status_code == 200
+    assert "text/event-stream" in r.headers.get("content-type", "")
+    events = _sse_events(r)
+    assert events[0][0] == "meta" and events[0][1]["source"] == "powerful"
+    done = [e[1] for e in events if e[0] == "done"]
+    assert len(done) == 1
+    assert done[0]["source"] == "powerful"
+    assert "calculator" not in r.text
+
+
+def test_powerful_both_providers_fail_emits_error_without_local_fallback():
+    main.gemini_clients = []
+
+    def local_spy(message):
+        raise AssertionError("local_answer() was called inside a powerful request")
+
+    with patch("api.main.get_freellm_config", return_value=None), \
+         patch("api.main.gemini_stream", lambda *a, **k: iter([])), \
+         patch("api.main.local_answer", local_spy):
+        events = _post_chat(
+            {"message": "Explain Python loops with an example.", "mode": "powerful"})
+
+    assert [e[0] for e in events].count("error") == 1
+    assert [e[0] for e in events].count("done") == 0
+    # A clear error, never a local-knowledge answer masquerading as Powerful.
+    for _, payload in events:
+        assert payload.get("source") != "local"
+
+
+def test_powerful_provider_order_gateway_first_gemini_only_when_gateway_fails():
+    order = []
+    main.gemini_clients = []
+
+    def gemini_spy(message, history, local_context=None):
+        order.append("gemini")
+        return iter([("gemini rescue", "FAKE")])
+
+    # Case 1: healthy gateway -> Gemini must never be consulted.
+    def ok_urlopen(request, timeout=None):
+        order.append("gateway")
+        return _FakeGatewayResponse(_sse_lines(["g"]))
+
+    with patch("api.main.get_freellm_config", return_value=dict(_FAKE_CONFIG)), \
+         patch("urllib.request.urlopen", side_effect=ok_urlopen), \
+         patch("api.main.gemini_stream", gemini_spy):
+        events = _post_chat({"message": "hi", "mode": "powerful"})
+    done = [e[1] for e in events if e[0] == "done"][0]
+    assert done["source"] == "powerful" and done["fallback"] is False
+    assert order == ["gateway"]
+
+    # Case 2: gateway refuses the connection -> gateway attempted first,
+    # then Gemini (fallback), and only then.
+    order.clear()
+
+    def refused_urlopen(request, timeout=None):
+        order.append("gateway")
+        raise URLError("Connection refused")
+
+    with patch("api.main.get_freellm_config", return_value=dict(_FAKE_CONFIG)), \
+         patch("urllib.request.urlopen", side_effect=refused_urlopen), \
+         patch("api.main.gemini_stream", gemini_spy):
+        events = _post_chat({"message": "hi", "mode": "powerful"})
+    done = [e[1] for e in events if e[0] == "done"][0]
+    assert done["source"] == "gemini" and done["fallback"] is True
+    assert order == ["gateway", "gemini"]
